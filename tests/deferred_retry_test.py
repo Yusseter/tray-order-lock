@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "tray-order-lock.wh.cpp").read_text(encoding="utf-8")
-retry = source[source.index("void RetryDeferredLiveContinuity("):source.index("void ReconcileKnownLiveOverflowOrder(")]
+retry = source[source.index("void RetryDeferredLiveContinuity("):source.index("UINT_PTR DeferredLiveRetryTimerId(")]
 code = r'''
 #include <algorithm>
 #include <atomic>
@@ -41,7 +41,7 @@ void* AcquireCurrentOverflowIconAtIndex(unsigned index, const LiveOverflowEntry&
 bool LookupLiveMapping(void*, LiveIdentityMapping* mapping) {
     mapping->windowsIdentity=wrongIdentity ? 999 : 2; return true;
 }
-void RestoreCanonicalRelationForMapping(void*, const LiveIdentityMapping&) {
+void RestoreCanonicalRelationForMapping(void*, const LiveIdentityMapping&, void* = nullptr) {
     ++restores;
     if (migrate) { canonical.push_back(L"updated"); g_restoreRetryIdentities.clear(); }
 }
@@ -57,6 +57,9 @@ int main() {
     RetryDeferredLiveContinuity(manager);
     if (!check(restores==0, "internal moves cannot recurse into retry")) return 1;
     g_internalMoveDepth=0;
+    const std::vector<std::uint64_t> otherScheduled{1};
+    RetryDeferredLiveContinuity(manager,&otherScheduled);
+    if (!check(restores==0 && held==0, "scheduled retries only acquire their selected pending identities")) return 1;
     RetryDeferredLiveContinuity(manager);
     if (!check(restores==1 && held==0 && acquiredIndex==1 && captures<10, "one pending key is retried once per event and released")) return 1;
     RetryDeferredLiveContinuity(manager);

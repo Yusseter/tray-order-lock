@@ -9,7 +9,7 @@
 // @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64
-// @compilerOptions -ladvapi32 -lole32
+// @compilerOptions -ladvapi32 -lole32 -lcomctl32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -86,7 +86,7 @@ the end of the overflow area. Ambiguous icons are left untouched.
 namespace {
 
 constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-persistent-package-history";
+    L"0.2.0-dev-order-drift-scheduled-metadata-retry";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -559,12 +559,16 @@ const GUID* g_notificationAreaIconInterfaceId =
 const GUID* g_notificationAreaIconVectorId =
     nullptr;
 
+const GUID* g_taskbarModel5InterfaceId = nullptr;
+
 CreateWindowExW_t
     CreateWindowExW_Original =
         nullptr;
 
 std::atomic<void*> g_taskbarModel6 =
     nullptr;
+std::mutex g_taskbarModelMutex;
+std::atomic<DWORD> g_taskbarModelThreadId = 0;
 
 std::atomic<bool> g_taskbarHooksInitializing =
     false;
@@ -658,6 +662,14 @@ std::vector<LiveIdentityMapping> g_liveMappings;
 
 std::mutex g_restoreRetryMutex;
 std::vector<std::uint64_t> g_restoreRetryIdentities;
+std::vector<std::uint64_t> g_scheduledRetryIdentities;
+std::atomic<bool> g_deferredRetryStopping = false;
+std::atomic<HWND> g_deferredRetryWindow = nullptr;
+UINT_PTR g_deferredRetryTimer = 0;
+unsigned int g_deferredRetryAttempts = 0;
+constexpr unsigned int kDeferredRetryMaxAttempts = 64;
+const UINT kDeferredRetryStopMessage = RegisterWindowMessageW(
+    L"Windhawk_TrayOrderLock_StopDeferredRetry");
 
 thread_local unsigned int g_internalMoveDepth =
     0;
@@ -4708,6 +4720,8 @@ void CacheTaskbarModel6(
         return;
     }
 
+    std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
+
     void* current =
         g_taskbarModel6.load(
             std::memory_order_acquire
@@ -4720,6 +4734,8 @@ void CacheTaskbarModel6(
     reinterpret_cast<IUnknown*>(
         taskbarModel6
     )->AddRef();
+
+    g_taskbarModelThreadId.store(GetCurrentThreadId(), std::memory_order_release);
 
     void* previous =
         g_taskbarModel6.exchange(
@@ -4743,6 +4759,7 @@ void CacheTaskbarModel6(
 }
 
 void ReleaseCachedTaskbarModel6() {
+    std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
     void* taskbarModel6 =
         g_taskbarModel6.exchange(
             nullptr,
@@ -6087,13 +6104,29 @@ bool AdoptNewIconFromUiOrder(
 
     return writeSucceeded;
 }
+void RecordRestoreObservationSkip(const wchar_t* reason, std::uint64_t windowsIdentity);
+
+void MoveLiveOverflowIcon(
+    void* manager, void* iconAbi, unsigned int index, void* taskbarModel5
+) {
+    if (manager && NotificationAreaIconManager_MoveIcon) {
+        void* iconArgument = iconAbi;
+        NotificationAreaIconManager_MoveIcon(
+            manager, &iconArgument, kOverflowLocation, index);
+    } else if (taskbarModel5 && TaskbarModel_MoveNotificationAreaIcon_Original) {
+        TaskbarModel_MoveNotificationAreaIcon_Original(
+            taskbarModel5, iconAbi, kOverflowLocation, index);
+    }
+}
+
 void HandleNewIcon(
     void* manager,
     const LiveIdentityMapping& targetMapping,
     const std::wstring& targetKey,
     const std::vector<std::wstring>& canonical,
     unsigned long long observation,
-    unsigned long long newIcon
+    unsigned long long newIcon,
+    void* taskbarModel5 = nullptr
 ) {
     const NewIconBehavior behavior =
         static_cast<NewIconBehavior>(
@@ -6249,8 +6282,7 @@ void HandleNewIcon(
 
     if (
         !moveVerified &&
-        manager &&
-        NotificationAreaIconManager_MoveIcon &&
+        ((manager && NotificationAreaIconManager_MoveIcon) || taskbarModel5) &&
         targetMapping.abi
     ) {
         if (GetCanonicalOrderSnapshot() != canonical) {
@@ -6261,17 +6293,9 @@ void HandleNewIcon(
         moveAttempted =
             true;
 
-        void* iconArgumentStorage =
-            targetMapping.abi;
-
         g_internalMoveDepth++;
 
-        NotificationAreaIconManager_MoveIcon(
-            manager,
-            &iconArgumentStorage,
-            kOverflowLocation,
-            desiredIndex
-        );
+        MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex, taskbarModel5);
 
         g_internalMoveDepth--;
 
@@ -6305,6 +6329,11 @@ void HandleNewIcon(
             canonical,
             &persisted
         );
+
+    if (taskbarModel5 && !moveVerified) {
+        RecordRestoreObservationSkip(L"scheduled-new-icon-move-unverified",
+                                     targetMapping.windowsIdentity);
+    }
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_NEW_ICON "
@@ -6353,6 +6382,14 @@ void RecordRestoreObservationSkip(
                 g_restoreRetryIdentities.erase(g_restoreRetryIdentities.begin());
             }
             g_restoreRetryIdentities.push_back(windowsIdentity);
+        }
+        if (std::wcscmp(reason, L"continuity-group-deferred") == 0 &&
+            std::find(g_scheduledRetryIdentities.begin(), g_scheduledRetryIdentities.end(),
+                      windowsIdentity) == g_scheduledRetryIdentities.end()) {
+            if (g_scheduledRetryIdentities.size() == 64) {
+                g_scheduledRetryIdentities.erase(g_scheduledRetryIdentities.begin());
+            }
+            g_scheduledRetryIdentities.push_back(windowsIdentity);
         }
     }
     const unsigned long long skip =
@@ -6408,7 +6445,8 @@ bool HasSufficientTrustedLiveBaseline(
 }
 void RestoreCanonicalRelationForMapping(
     void* manager,
-    const LiveIdentityMapping& targetMapping
+    const LiveIdentityMapping& targetMapping,
+    void* taskbarModel5 = nullptr
 ) {
     {
         std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
@@ -6520,7 +6558,8 @@ void RestoreCanonicalRelationForMapping(
             targetKey,
             canonical,
             observation,
-            newIcon
+            newIcon,
+            taskbarModel5
         );
 
         return;
@@ -6855,8 +6894,7 @@ void RestoreCanonicalRelationForMapping(
     }
 
     if (
-        !manager ||
-        !NotificationAreaIconManager_MoveIcon ||
+        ((!manager || !NotificationAreaIconManager_MoveIcon) && !taskbarModel5) ||
         !targetMapping.abi
     ) {
         RecordRestoreObservationSkip(
@@ -6913,17 +6951,9 @@ void RestoreCanonicalRelationForMapping(
         followingIndex
     );
 
-    void* iconArgumentStorage =
-        targetMapping.abi;
-
     g_internalMoveDepth++;
 
-    NotificationAreaIconManager_MoveIcon(
-        manager,
-        &iconArgumentStorage,
-        kOverflowLocation,
-        desiredIndex
-    );
+    MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex, taskbarModel5);
 
     g_internalMoveDepth--;
 
@@ -7021,6 +7051,11 @@ void RestoreCanonicalRelationForMapping(
     const bool verified =
         moveObserved &&
         relationRestored;
+
+    if (taskbarModel5 && !relationRestored) {
+        RecordRestoreObservationSkip(L"scheduled-move-unverified",
+                                     targetMapping.windowsIdentity);
+    }
 
     if (
         verified
@@ -7152,8 +7187,12 @@ void* AcquireCurrentOverflowIconAtIndex(
 }
 
 // Reacquire live objects after startup deferrals; never cache their raw addresses.
-void RetryDeferredLiveContinuity(void* manager) {
-    if (!manager || g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
+void RetryDeferredLiveContinuity(
+    void* manager,
+    const std::vector<std::uint64_t>* scheduled = nullptr,
+    void* taskbarModel5 = nullptr
+) {
+    if ((!manager && !taskbarModel5) || g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
         static_cast<OrderingBehavior>(g_orderingBehavior.load(
             std::memory_order_acquire)) != OrderingBehavior::PreserveManual) {
         return;
@@ -7177,6 +7216,8 @@ void RetryDeferredLiveContinuity(void* manager) {
         for (unsigned int index = 0; index < live.size; ++index) {
             const LiveOverflowEntry& entry = live.entries[index];
             if (!entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty() ||
+                (scheduled && std::find(scheduled->begin(), scheduled->end(),
+                                       entry.windowsIdentity) == scheduled->end()) ||
                 std::find(pending.begin(), pending.end(), entry.windowsIdentity) ==
                     pending.end() ||
                 std::find(attempted.begin(), attempted.end(), entry.windowsIdentity) !=
@@ -7190,7 +7231,7 @@ void RetryDeferredLiveContinuity(void* manager) {
                 LiveIdentityMapping mapping;
                 if (LookupLiveMapping(abi, &mapping) &&
                     mapping.windowsIdentity == entry.windowsIdentity) {
-                    RestoreCanonicalRelationForMapping(manager, mapping);
+                    RestoreCanonicalRelationForMapping(manager, mapping, taskbarModel5);
                 }
                 reinterpret_cast<IUnknown*>(abi)->Release();
             }
@@ -7200,6 +7241,142 @@ void RetryDeferredLiveContinuity(void* manager) {
         if (!retried) {
             return;
         }
+    }
+}
+
+UINT_PTR DeferredLiveRetryTimerId() {
+    return reinterpret_cast<UINT_PTR>(&g_deferredRetryWindow);
+}
+
+std::vector<std::uint64_t> GetScheduledLiveRetryIdentities() {
+    std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
+    g_scheduledRetryIdentities.erase(std::remove_if(
+        g_scheduledRetryIdentities.begin(), g_scheduledRetryIdentities.end(),
+        [](std::uint64_t identity) {
+            return std::find(g_restoreRetryIdentities.begin(), g_restoreRetryIdentities.end(),
+                             identity) == g_restoreRetryIdentities.end();
+        }), g_scheduledRetryIdentities.end());
+    return g_scheduledRetryIdentities;
+}
+
+void ArmDeferredLiveRetryTimer(HWND window) {
+    const UINT delay = g_deferredRetryAttempts < 4 ? 250 :
+        g_deferredRetryAttempts < 12 ? 1000 : 5000;
+    g_deferredRetryTimer = SetTimer(window, DeferredLiveRetryTimerId(), delay, nullptr);
+    if (!g_deferredRetryTimer) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"timer-failed\"");
+    }
+}
+
+LRESULT CALLBACK DeferredLiveRetryWindowSubclass(
+    HWND window, UINT message, WPARAM wParam, LPARAM lParam, DWORD_PTR
+) {
+    if (message == WM_NCDESTROY || message == kDeferredRetryStopMessage) {
+        if (g_deferredRetryTimer) {
+            KillTimer(window, DeferredLiveRetryTimerId());
+            g_deferredRetryTimer = 0;
+        }
+        if (message == WM_NCDESTROY) {
+            g_deferredRetryWindow.store(nullptr, std::memory_order_release);
+        }
+    }
+    if (message != WM_TIMER || wParam != DeferredLiveRetryTimerId()) {
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
+    if (!g_deferredRetryTimer) {
+        return 0;
+    }
+    KillTimer(window, DeferredLiveRetryTimerId());
+    g_deferredRetryTimer = 0;
+    if (g_deferredRetryStopping.load(std::memory_order_acquire) ||
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(std::memory_order_acquire)) !=
+            OrderingBehavior::PreserveManual) {
+        return 0;
+    }
+
+    const auto pending = GetScheduledLiveRetryIdentities();
+    if (pending.empty()) {
+        return 0;
+    }
+    ++g_deferredRetryAttempts;
+    // Only enter the model on its observed UI thread. Each tick owns fresh COM
+    // references; neither the icon manager nor an icon address survives the tick.
+    void* model5 = nullptr;
+    {
+        std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
+        void* model = g_taskbarModel6.load(std::memory_order_acquire);
+        if (model && g_taskbarModel5InterfaceId &&
+            g_taskbarModelThreadId.load(std::memory_order_acquire) == GetCurrentThreadId() &&
+            g_internalMoveDepth == 0 && g_taskbarMoveDepth == 0) {
+            const HRESULT result = reinterpret_cast<IUnknown*>(model)->QueryInterface(
+                *g_taskbarModel5InterfaceId, &model5);
+            if (FAILED(result) && model5) {
+                reinterpret_cast<IUnknown*>(model5)->Release();
+                model5 = nullptr;
+            }
+        }
+    }
+    if (model5) {
+        RetryDeferredLiveContinuity(nullptr, &pending, model5);
+    }
+    if (model5) {
+        reinterpret_cast<IUnknown*>(model5)->Release();
+    }
+    const auto remaining = GetScheduledLiveRetryIdentities();
+    TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY attempt=%u remaining=%llu exhausted=%d",
+            g_deferredRetryAttempts, static_cast<unsigned long long>(remaining.size()),
+            g_deferredRetryAttempts >= kDeferredRetryMaxAttempts ? 1 : 0);
+    if (!remaining.empty() && g_deferredRetryAttempts < kDeferredRetryMaxAttempts &&
+        !g_deferredRetryStopping.load(std::memory_order_acquire)) {
+        ArmDeferredLiveRetryTimer(window);
+    }
+    return 0;
+}
+
+HWND FindCurrentProcessTaskbarWindow();
+
+void ScheduleDeferredLiveRetry() {
+    if (g_deferredRetryStopping.load(std::memory_order_acquire) ||
+        g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
+        !g_taskbarModel5InterfaceId || !TaskbarModel_MoveNotificationAreaIcon_Original ||
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(std::memory_order_acquire)) !=
+            OrderingBehavior::PreserveManual ||
+        GetScheduledLiveRetryIdentities().empty()) {
+        return;
+    }
+    HWND window = FindCurrentProcessTaskbarWindow();
+    if (!window || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId() ||
+        g_taskbarModelThreadId.load(std::memory_order_acquire) != GetCurrentThreadId()) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"different-ui-thread\"");
+        return;
+    }
+    std::lock_guard<std::mutex> windowLock(g_restoreRetryMutex);
+    if (g_deferredRetryStopping.load(std::memory_order_acquire) || g_deferredRetryTimer) {
+        return;
+    }
+    if (!g_deferredRetryWindow.load(std::memory_order_acquire)) {
+        if (!WindhawkUtils::SetWindowSubclassFromAnyThread(
+                window, DeferredLiveRetryWindowSubclass, 0)) {
+            TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"subclass-failed\"");
+            return;
+        }
+        g_deferredRetryWindow.store(window, std::memory_order_release);
+    }
+    g_deferredRetryAttempts = 0;
+    ArmDeferredLiveRetryTimer(window);
+}
+
+void StopDeferredLiveRetry() {
+    g_deferredRetryStopping.store(true, std::memory_order_release);
+    HWND window = nullptr;
+    {
+        std::lock_guard<std::mutex> windowLock(g_restoreRetryMutex);
+        window = g_deferredRetryWindow.exchange(nullptr, std::memory_order_acq_rel);
+    }
+    if (window) {
+        // Synchronize with the UI callback before releasing the cached model or DLL.
+        SendMessageW(window, kDeferredRetryStopMessage, 0, 0);
+        WindhawkUtils::RemoveWindowSubclassFromAnyThread(window, DeferredLiveRetryWindowSubclass);
     }
 }
 
@@ -7547,6 +7724,8 @@ NotificationAreaIconManager_AddVisible_Hook(
         pThis,
         callNumber
     );
+
+    ScheduleDeferredLiveRetry();
 }
 int __cdecl
 TaskbarModel_GetOverflowIcons_Hook(
@@ -8357,6 +8536,8 @@ bool ResolveLiveIdentitySymbols(
     g_notificationAreaIconVectorId =
         nullptr;
 
+    g_taskbarModel5InterfaceId = nullptr;
+
     WH_FIND_SYMBOL_OPTIONS options{};
 
     options.optionsSize =
@@ -8536,6 +8717,11 @@ bool ResolveLiveIdentitySymbols(
             }
         }
 
+        if (symbol.symbol && std::wcscmp(symbol.symbol,
+                LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>)") == 0) {
+            g_taskbarModel5InterfaceId = reinterpret_cast<const GUID*>(symbol.address);
+        }
+
         if (
             IsNotificationAreaIconManagerMoveIconSymbol(
                 symbol.symbol
@@ -8605,6 +8791,7 @@ bool ResolveLiveIdentitySymbols(
         L"queryInterface=%p "
         L"interfaceId=%p "
         L"vectorInterfaceId=%p "
+        L"scheduledRetryInterfaceId=%p "
         L"managerMove=%p",
         constructorMatches,
         queryInterfaceMatches,
@@ -8615,6 +8802,7 @@ bool ResolveLiveIdentitySymbols(
         NotificationAreaIcon_QueryInterface,
         g_notificationAreaIconInterfaceId,
         g_notificationAreaIconVectorId,
+        g_taskbarModel5InterfaceId,
         NotificationAreaIconManager_MoveIcon
     );
 
@@ -9117,6 +9305,7 @@ HWND WINAPI CreateWindowExW_Hook(
 }  // namespace
 
 BOOL Wh_ModInit() {
+    g_deferredRetryStopping.store(false, std::memory_order_release);
     TOR_LOG(
         L"Tray Order Lock 0.2.0 initializing "
         L"processId=%lu",
@@ -9239,6 +9428,7 @@ BOOL Wh_ModInit() {
     {
         std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
         g_restoreRetryIdentities.clear();
+        g_scheduledRetryIdentities.clear();
     }
 
     LoadSettings();
@@ -9342,6 +9532,7 @@ void Wh_ModSettingsChanged() {
 }
 
 void Wh_ModUninit() {
+    StopDeferredLiveRetry();
     ReleaseCachedTaskbarModel6();
 
     std::size_t canonicalEntries =

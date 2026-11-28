@@ -36,6 +36,7 @@ std::atomic<unsigned long long> g_restoreObservationCount{0},g_restoreKnownCandi
 std::vector<std::wstring> canonical{L"a",L"target",L"b"};
 LiveOverflowSnapshot live;
 bool quorum=false;
+bool moveFails=false;
 ContinuityReconcileResult continuity=ContinuityReconcileResult::NoCandidate;
 std::wstring skip;
 unsigned moves=0;
@@ -46,21 +47,25 @@ std::uint64_t DiagnosticCanonicalFingerprint(const std::vector<std::wstring>&) {
 void RecordRestoreObservationSkip(const wchar_t* reason,std::uint64_t) { skip=reason; }
 bool HasSufficientTrustedLiveBaseline(unsigned) { return quorum; }
 LiveOverflowSnapshot CaptureLiveOverflowSnapshot(void*) { return live; }
-void HandleNewIcon(void*,const LiveIdentityMapping&,const std::wstring&,const std::vector<std::wstring>&,unsigned long long,unsigned long long) {}
+void HandleNewIcon(void*,const LiveIdentityMapping&,const std::wstring&,const std::vector<std::wstring>&,unsigned long long,unsigned long long,void*) {}
 constexpr int kOverflowLocation=1;
 void moveIcon(void*,void**,int,unsigned index) {
  ++moves;
+ if(moveFails)return;
  auto target=live.entries[live.targetIndex];
  live.entries.erase(live.entries.begin()+live.targetIndex);
  live.entries.insert(live.entries.begin()+index,target);
  live.targetIndex=index;
 }
 auto NotificationAreaIconManager_MoveIcon=&moveIcon;
+void MoveLiveOverflowIcon(void* manager,void* abi,unsigned index,void*) {
+ moveIcon(manager,&abi,kOverflowLocation,index);
+}
 ''' + section("bool FindUniqueOverflowIndexForKey(", "enum class ContinuityReconcileResult {") + section(
     "bool IsCanonicalRelationSatisfied(", "bool AppendNewCanonicalKeyAtEnd("
 ) + section("void RestoreCanonicalRelationForMapping(", "void RestoreCanonicalRelation(void*") + r'''
 void reset() {
- skip.clear(); moves=0; quorum=false; continuity=ContinuityReconcileResult::NoCandidate;
+ skip.clear(); moves=0; quorum=false; moveFails=false; continuity=ContinuityReconcileResult::NoCandidate;
  g_liveBaselineActiveInSession=true;
  live={}; live.valid=true; live.targetFound=true; live.targetIndex=0; live.size=3; live.mappedEntries=3;
  live.entries={{1,L"target",true,true},{2,L"a",true,true},{3,L"b",true,true}};
@@ -70,6 +75,9 @@ int main() {
  LiveIdentityMapping target{nullptr,reinterpret_cast<void*>(1),1};
  reset(); RestoreCanonicalRelationForMapping(&live,target);
  if(!check(moves==1 && live.targetIndex==1,"known icon restores between verified neighbours without a baseline-size quorum")) return 1;
+ reset();RestoreCanonicalRelationForMapping(nullptr,target,&live);
+ if(!check(moves==1 && live.targetIndex==1,
+           "a scheduled repair uses a fresh model interface without a cached manager")) return 1;
  reset();live.mappedEntries=2;RestoreCanonicalRelationForMapping(&live,target);
  if(!check(moves==0,"incomplete live mapping cannot be used for local restore")) return 1;
  reset();g_liveBaselineActiveInSession=false;RestoreCanonicalRelationForMapping(&live,target);
@@ -78,6 +86,9 @@ int main() {
  if(!check(moves==0,"an unsafe continuity group blocks even a known target")) return 1;
  reset();live.entries[2].logicalKey=L"unknown";RestoreCanonicalRelationForMapping(&live,target);
  if(!check(moves==0,"missing following anchor is not guessed")) return 1;
+ reset();moveFails=true;RestoreCanonicalRelationForMapping(nullptr,target,&live);
+ if(!check(moves==1 && skip==L"scheduled-move-unverified",
+           "a scheduled move failure keeps the repair pending")) return 1;
  std::cout<<"PASS: local restore with changing live icon counts\n";
 }
 '''

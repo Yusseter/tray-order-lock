@@ -7,7 +7,7 @@ import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "tray-order-lock.wh.cpp").read_text(encoding="utf-8")
 start = source.index("bool AppendNewCanonicalKeyAtEnd(")
-end = source.index("void HandleNewIcon(", start)
+end = source.index("void RecordRestoreObservationSkip(const wchar_t*", start)
 
 code = r'''
 #include <algorithm>
