@@ -190,21 +190,27 @@ int main() {
     logicalFixture={{3,olderKey,true},{1,oldKey,true},{2,targetKey,true}};
     canonicalFixture={olderKey,oldKey};
     bool predecessorFailure = false;
-    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred,
-               "different newest predecessor icon must not select an older matching version")) predecessorFailure = true;
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{olderKey,targetKey},
+               "updated icon artwork still selects the newest predecessor")) predecessorFailure = true;
     entries.erase(L"1");
     logicalFixture={{3,olderKey,true},{2,targetKey,true}};
-    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred,
-               "missing newest predecessor registry entry must not select an older version")) predecessorFailure = true;
+    canonicalFixture={olderKey,oldKey};
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{olderKey,targetKey},
+               "missing newest predecessor registry entry uses its cached identity, not an older version")) predecessorFailure = true;
     if (predecessorFailure) return 1;
     entries[L"1"]={3,oldPath,L"",{9,9,9}};
     logicalFixture=logical;
     canonicalFixture={oldKey};
-    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred,
-               "different predecessor icon metadata must not be accepted by fallback")) return 1;
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{targetKey},
+               "packaged predecessor with different icon artwork is accepted")) return 1;
     entries[L"1"].icon={1,2,3};
     entries[L"2"].icon.clear();
-    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred,
+    canonicalFixture={oldKey};
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred &&
+               canonicalFixture==std::vector<std::wstring>{oldKey},
                "missing target icon metadata with a possible predecessor must be deferred")) return 1;
     canonicalFixture={};
     if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred,
@@ -214,9 +220,10 @@ int main() {
     logicalFixture={{2,targetKey,true}};
     canonicalFixture={L"first",oldKey,L"last"};
     liveFixture={true,true,1,1,{{2,targetKey,true}}};
-    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred &&
-               canonicalFixture==std::vector<std::wstring>{L"first",oldKey,L"last"},
-               "missing predecessor registry metadata with empty tooltip defers")) return 1;
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{L"first",targetKey,L"last"},
+               "cached predecessor identity resolves after the old registry entry is pruned")) return 1;
+    canonicalFixture={L"first",oldKey,L"last"};
     packageStorage.erase(L"PackageIdentityV1."+oldKey);
     g_packageHistory.clear();
     entries[L"2"].tooltip=L"Example";

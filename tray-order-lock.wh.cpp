@@ -86,7 +86,7 @@ the end of the overflow area. Ambiguous icons are left untouched.
 namespace {
 
 constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-scheduled-metadata-retry";
+    L"0.2.0-dev-order-drift-package-icon-updates";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -1762,6 +1762,14 @@ bool ContinuityIdentityMatches(
             left.normalizedExecutablePath.substr(leftMarker) ==
                 right.normalizedExecutablePath.substr(rightMarker) &&
             !left.iconSnapshot.empty() && left.iconSnapshot == right.iconSnapshot;
+    }
+    // Package family, executable and UID identify a packaged icon; its artwork can change on update.
+    const auto leftPackage = left.normalizedExecutablePath.find(L"\\windowsapps\\");
+    const auto rightPackage = right.normalizedExecutablePath.find(L"\\windowsapps\\");
+    if (leftPackage != std::wstring::npos && rightPackage != std::wstring::npos) {
+        return left.uid == right.uid &&
+            left.normalizedExecutablePath.substr(leftPackage) ==
+                right.normalizedExecutablePath.substr(rightPackage);
     }
     if (left.tooltip.empty() || right.tooltip.empty()) {
         return !left.normalizedExecutablePath.empty() &&

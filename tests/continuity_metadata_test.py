@@ -79,10 +79,11 @@ int main() {
     if (!check(BuildContinuityIdentityMetadata(3, &c) && BuildContinuityIdentityMetadata(4, &d) && BuildContinuityIdentityMetadata(5, &e), "other WindowsApps identities are supported")) return 1;
     if (!check(ContinuityIdentityMatches(a,b), "same family, UID and icon match across package versions")) return 1;
     if (!check(BuildContinuityIdentityMetadata(9, &otherRoot) && ContinuityIdentityMatches(otherRoot,b), "matching package across installation roots")) return 1;
-    if (!check(!ContinuityIdentityMatches(a,c) && !ContinuityIdentityMatches(a,d) && !ContinuityIdentityMatches(a,e), "different family, UID or icon do not match")) return 1;
+    if (!check(!ContinuityIdentityMatches(a,c) && !ContinuityIdentityMatches(a,d), "different family or UID do not match")) return 1;
+    if (!check(ContinuityIdentityMatches(a,e) && ContinuityIdentityMatches(e,a), "packaged icon artwork changes across updates still match")) return 1;
     if (!check(BuildContinuityIdentityMetadata(10, &withTooltip) && BuildContinuityIdentityMetadata(11, &otherFamily) && BuildContinuityIdentityMetadata(12, &otherIcon), "WindowsApps identities with tooltips are supported")) return 1;
     if (!check(ContinuityIdentityMatches(a,withTooltip) && ContinuityIdentityMatches(withTooltip,a), "a missing tooltip on either version preserves same-family matching")) return 1;
-    if (!check(!ContinuityIdentityMatches(a,otherFamily) && !ContinuityIdentityMatches(otherFamily,a) && !ContinuityIdentityMatches(a,otherIcon) && !ContinuityIdentityMatches(otherIcon,a), "mixed tooltip states do not match different families or icons")) return 1;
+    if (!check(!ContinuityIdentityMatches(a,otherFamily) && !ContinuityIdentityMatches(otherFamily,a) && ContinuityIdentityMatches(a,otherIcon) && ContinuityIdentityMatches(otherIcon,a), "mixed tooltip states match by family and UID, not artwork")) return 1;
     if (!check(BuildContinuityIdentityMetadata(6, &legacy1) && BuildContinuityIdentityMetadata(7, &legacy2) && ContinuityIdentityMatches(legacy1,legacy2), "legacy tooltip matching remains supported")) return 1;
     if (!check(!BuildContinuityIdentityMetadata(8, &nonpackage), "missing tooltip on non-WindowsApps identity remains unsupported")) return 1;
     const std::wstring storedGuid=L"guid:{persisted-package}";
@@ -96,6 +97,7 @@ int main() {
     g_packageHistory.clear();
     if (!check(LoadPackageIdentity(uidKey,&stored) && !stored.guidBacked && stored.uid==3 &&
                ContinuityIdentityMatches(b,stored), "UID evidence also survives session changes")) return 1;
+    if (!check(ContinuityIdentityMatches(e,stored), "cached UID evidence matches an updated icon")) return 1;
     packageStorage[L"PackageIdentityV1."+storedGuid]=L"TOR_PACKAGE_V1\n"+entries[L"2"].path+L"\n0g";
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "invalid hex metadata is rejected")) return 1;
     packageStorage[L"PackageIdentityV1."+storedGuid]=L"TOR_PACKAGE_V1\n"+entries[L"2"].path+L"\n0";
