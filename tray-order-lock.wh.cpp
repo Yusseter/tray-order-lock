@@ -42,11 +42,19 @@ Logical identity currently uses:
 
 Ambiguous or unsupported logical identities are not learned automatically.
 
+When an application update or relaunch gives the same icon a new identity
+(a new package version, IconGuid or UID), the icon keeps its learned position
+if the old and new identities can be matched without ambiguity.
+
 In Preserve order mode, returning known icons are restored automatically when
 their live canonical relation is violated. Restoration uses Windows' own
 NotificationAreaIconManager2::MoveIcon path and never writes UIOrderList
 directly. New icons can either keep Windows' default position or be placed at
 the end of the overflow area. Ambiguous icons are left untouched.
+
+Diagnostic logs are written to `%LOCALAPPDATA%\TrayOrderLock\Logs`. They
+contain tray executable paths and tooltips, stay on the local computer and are
+pruned to 64 MB.
 */
 // ==/WindhawkModReadme==
 
@@ -86,7 +94,7 @@ the end of the overflow area. Ambiguous icons are left untouched.
 namespace {
 
 constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-identity-churn";
+    L"0.2.0-dev-order-drift-log-retention";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -109,6 +117,39 @@ bool EnsurePersistentDevelopmentLogDirectory(
     }
 
     return GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+// Bound the log folder; a new file is created on every Explorer start.
+constexpr unsigned long long kPersistentDevelopmentLogBudgetBytes = 64ull << 20;
+
+void PrunePersistentDevelopmentLogs(const std::wstring& directory) {
+    std::vector<std::pair<std::wstring, unsigned long long>> logs;
+    WIN32_FIND_DATAW data{};
+    const HANDLE find = FindFirstFileW(
+        (directory + L"\\tray-order-lock-*.log").c_str(), &data);
+    if (find == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    unsigned long long total = 0;
+    do {
+        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            const unsigned long long size =
+                (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+            logs.emplace_back(data.cFileName, size);
+            total += size;
+        }
+    } while (FindNextFileW(find, &data));
+    FindClose(find);
+    // Names start with a zero-padded timestamp, so name order is age order.
+    std::sort(logs.begin(), logs.end());
+    for (const auto& log : logs) {
+        if (total <= kPersistentDevelopmentLogBudgetBytes) {
+            break;
+        }
+        if (DeleteFileW((directory + L"\\" + log.first).c_str())) {
+            total -= log.second;
+        }
+    }
 }
 
 void WritePersistentDevelopmentLogRawLocked(
@@ -167,6 +208,7 @@ void InitializePersistentDevelopmentLogLocked() {
     if (!EnsurePersistentDevelopmentLogDirectory(logDirectory)) {
         return;
     }
+    PrunePersistentDevelopmentLogs(logDirectory);
 
     SYSTEMTIME now{};
     GetLocalTime(&now);
