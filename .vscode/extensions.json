@@ -1,6 +1,8 @@
 {
   "recommendations": [
+    "editorconfig.editorconfig",
+    "davidanson.vscode-markdownlint",
     "ms-vscode.cpptools",
-    "DavidAnson.vscode-markdownlint"
+    "ms-python.python"
   ]
 }

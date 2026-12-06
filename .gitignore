@@ -3,7 +3,7 @@
 Thumbs.db
 desktop.ini
 
-# IDE, local editor and agent folders
+# IDE, local editor and agent folders and files
 .vscode/*
 !.vscode/
 !.vscode/c_cpp_properties.json

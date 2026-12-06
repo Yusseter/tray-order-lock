@@ -7,13 +7,14 @@ still allowing user-controlled reordering.
 
 Tray Order Lock 0.2.0 is the current standalone release.
 
-Long-term real-world use has exposed an order-drift issue in
-**Preserve order, allow manual changes** mode. The trigger and responsible code
-path are still under investigation.
+Long-term real-world use exposed order drift in
+**Preserve order, allow manual changes** mode. The causes were identity changes
+that Windows records for the same icon: application updates, package
+re-registration, changed icon artwork and applications that register a new UID
+on every launch. The `main` branch contains the unreleased fixes.
 
 The mod is not yet published in Windhawk's official mod catalog. Official
-submission is paused until the order-drift issue is understood and the resulting
-fix is validated.
+submission is paused until these fixes are validated in daily use.
 
 ## Features
 
@@ -44,7 +45,9 @@ Logical icon identity uses:
 - `IconGuid` when available.
 - Otherwise, a version-normalized executable path plus UID.
 
-Ambiguous or unsupported identities are deliberately left untouched.
+When an update or relaunch gives the same icon a new identity, the icon keeps
+its learned position if the old and new identities can be matched without
+ambiguity. Ambiguous or unsupported identities are deliberately left untouched.
 
 ## New icon handling
 
@@ -96,6 +99,15 @@ Used with Preserve order mode:
 - **Use Windows default position**
 - **Place new icons at the end**
 
+## Diagnostic logs
+
+Each Explorer start creates a log file in `%LOCALAPPDATA%\TrayOrderLock\Logs`.
+The oldest files are deleted when the folder exceeds 64 MB.
+
+> [!NOTE]
+> The logs contain the executable paths and tooltips of tray icons. They stay on
+> the local computer; review them before sharing them in an issue.
+
 ## Validation
 
 Version 0.2.0 runtime testing confirmed:
@@ -131,12 +143,28 @@ research/
     ├── nvidia-stable-tray-id-test.wh.cpp
     └── stable-tray-icons.wh.cpp
 scripts/
-└── copy-mod-to-clipboard.ps1
+├── copy-mod-to-clipboard.ps1
+└── run-tests.ps1
+tests/
+└── *_test.py
 ```
 
 The repository root intentionally contains only the actual Tray Order Lock
 Windhawk source. Analyzer and experimental mods are retained under `research/`
 for development history and reproducibility.
+
+## Tests
+
+The tests extract functions from `tray-order-lock.wh.cpp`, compile them with
+simulated registry and taskbar state, and run them. They need Python 3 and
+`g++` or `clang++` on `PATH`:
+
+```powershell
+pwsh scripts/run-tests.ps1
+```
+
+The tests do not cover the hooks into Explorer; those still need runtime
+validation in Windhawk.
 
 ## VS Code workflow
 
@@ -158,7 +186,3 @@ vX.Y.Z
 
 Research checkpoints keep tool-specific annotated tag names so that multiple
 analyzers can coexist in the same repository without ambiguity.
-
-## License
-
-Licensed under the MIT License.

@@ -1,0 +1,23 @@
+# Root
+root = true
+
+# Default
+[*]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
+# PowerShell files
+[*.ps1]
+indent_style = space
+indent_size = 4
+
+# Structured text files
+[*.{json,jsonc,yml,yaml,md}]
+indent_style = space
+indent_size = 2
+
+# C++ and Python files
+[*.{cpp,py}]
+indent_style = space
+indent_size = 4

@@ -1,9 +1,6 @@
 {
-  "gitignore": true,
-  "ignores": [
-    ".codex/**",
-    ".claude/**",
-    ".agents/**",
-    "LICENSE"
-  ]
+  "config": {
+    "MD013": false
+  },
+  "gitignore": true
 }
