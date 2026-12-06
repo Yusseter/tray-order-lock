@@ -106,6 +106,37 @@ int main() {
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "unsupported metadata format is rejected")) return 1;
     packageStorage[L"PackageIdentityV1."+uidKey]=L"TOR_PACKAGE_V1\n"+entries[L"3"].path+L"\n010203";
     if (!check(!LoadPackageIdentity(uidKey,&stored), "a UID record with the wrong executable is rejected")) return 1;
+    ContinuityIdentityMetadata guidOld,guidNew;
+    guidOld.guidBacked=guidNew.guidBacked=true;
+    guidOld.normalizedExecutablePath=LR"({pf}\windowsapps\app_<version>_x64__publisher\app.exe)";
+    guidNew.normalizedExecutablePath=guidOld.normalizedExecutablePath;
+    guidOld.iconSnapshot={1,2,3}; guidNew.iconSnapshot={4,5,6};
+    if (!check(!ContinuityIdentityMatches(guidNew,guidOld), "GUID artwork change needs a sole package icon")) return 1;
+    guidNew.soleVersionIcon=true;
+    if (!check(ContinuityIdentityMatches(guidNew,guidOld) && ContinuityIdentityMatches(guidOld,guidNew),
+               "sole GUID package icon matches across artwork changes")) return 1;
+    entries[L"20"]={51,LR"(c:\tools\app.exe)",L"App",{7,7,7}};
+    entries[L"21"]={52,entries[L"20"].path,L"App",{7,7,7}};
+    entries[L"22"]={53,entries[L"20"].path,L"Sensor",{8,8,8}};
+    const std::wstring volatileOld=LR"(uid:51|path:c:\tools\app.exe)";
+    const std::wstring volatileNew=LR"(uid:52|path:c:\tools\app.exe)";
+    const std::wstring volatileOther=LR"(uid:53|path:c:\tools\app.exe)";
+    std::wstring volatilePredecessor;
+    if (!check(!FindVolatileUidPredecessor(21,volatileNew,{volatileOld},&volatilePredecessor),
+               "no volatile UID predecessor before one was recorded")) return 1;
+    RememberVolatileUidKey(20,volatileOld);
+    g_volatileUidHistory.clear();
+    if (!check(FindVolatileUidPredecessor(21,volatileNew,{L"first",volatileOld},&volatilePredecessor) &&
+               volatilePredecessor==volatileOld, "a relaunch with a new UID inherits the recorded key")) return 1;
+    if (!check(!FindVolatileUidPredecessor(22,volatileOther,{volatileOld},&volatilePredecessor),
+               "a sibling icon with different artwork is not merged")) return 1;
+    if (!check(!FindVolatileUidPredecessor(21,volatileNew,{volatileOld,volatileNew},&volatilePredecessor),
+               "a known UID key keeps its own position")) return 1;
+    if (!check(!FindVolatileUidPredecessor(21,volatileNew,{L"first"},&volatilePredecessor),
+               "a recorded key missing from canonical order is ignored")) return 1;
+    RememberVolatileUidKey(1,L"uid:3|path:"+BuildVersionNormalizedPath(entries[L"1"].path));
+    if (!check(packageStorage.count(L"VolatileUidV1."+BuildVersionNormalizedPath(entries[L"1"].path))==0,
+               "packaged UID keys stay with package continuity")) return 1;
     packageWriteSuccess=false;
     RememberPackageIdentity(L"guid:{failed-write}",entries[L"2"].path,entries[L"2"].icon);
     if (!check(!LoadPackageIdentity(L"guid:{failed-write}",&stored), "a failed write does not create false persisted evidence")) return 1;

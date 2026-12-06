@@ -86,7 +86,7 @@ the end of the overflow area. Ambiguous icons are left untouched.
 namespace {
 
 constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-package-icon-updates";
+    L"0.2.0-dev-order-drift-identity-churn";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -434,6 +434,8 @@ struct ContinuityIdentityMetadata {
     std::vector<unsigned int> packageVersion;
 
     std::vector<BYTE> iconSnapshot;
+    // Only icon of its executable in this package version, so updated artwork may still match.
+    bool soleVersionIcon = false;
 };
 
 struct LiveIdentityMapping {
@@ -1761,7 +1763,8 @@ bool ContinuityIdentityMatches(
         return leftMarker != std::wstring::npos && rightMarker != std::wstring::npos &&
             left.normalizedExecutablePath.substr(leftMarker) ==
                 right.normalizedExecutablePath.substr(rightMarker) &&
-            !left.iconSnapshot.empty() && left.iconSnapshot == right.iconSnapshot;
+            (left.soleVersionIcon || right.soleVersionIcon ||
+             (!left.iconSnapshot.empty() && left.iconSnapshot == right.iconSnapshot));
     }
     // Package family, executable and UID identify a packaged icon; its artwork can change on update.
     const auto leftPackage = left.normalizedExecutablePath.find(L"\\windowsapps\\");
@@ -1784,6 +1787,96 @@ bool ContinuityIdentityMatches(
             right.tooltip &&
         left.iconSnapshot ==
             right.iconSnapshot;
+}
+
+// Some desktop apps register a new UID on every launch. Remember the last UID key
+// of each unpackaged executable so the next one can inherit its position.
+std::mutex g_volatileUidMutex;
+std::vector<std::pair<std::wstring, std::wstring>> g_volatileUidHistory;
+
+std::wstring VolatileUidPath(const std::wstring& key) {
+    const auto marker = key.find(L"|path:");
+    if (key.compare(0, 4, L"uid:") != 0 || marker == std::wstring::npos ||
+        key.size() > 2048 || key.find(L"\\windowsapps\\", marker) != std::wstring::npos) {
+        return L"";
+    }
+    return key.substr(marker + 6);
+}
+
+std::wstring HexBytes(const std::vector<BYTE>& bytes) {
+    constexpr wchar_t hex[] = L"0123456789abcdef";
+    std::wstring value;
+    for (BYTE byte : bytes) {
+        value += hex[byte >> 4];
+        value += hex[byte & 15];
+    }
+    return value;
+}
+
+std::wstring LoadVolatileUidRecord(const std::wstring& path) {
+    std::lock_guard<std::mutex> lock(g_volatileUidMutex);
+    const auto found = std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
+        [&](const auto& entry) { return entry.first == path; });
+    if (found != g_volatileUidHistory.end()) {
+        return found->second;
+    }
+    std::vector<wchar_t> buffer(kPackageHistoryChars);
+    const auto length = Wh_GetStringValue(
+        (L"VolatileUidV1." + path).c_str(), buffer.data(), buffer.size());
+    return length == 0 || length >= buffer.size() ? L"" : std::wstring(buffer.data(), length);
+}
+
+void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
+    const auto path = VolatileUidPath(key);
+    std::vector<BYTE> snapshot;
+    if (path.empty() ||
+        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot", &snapshot) ||
+        snapshot.size() > 32768) {
+        return;
+    }
+    std::wstring value = L"TOR_VOLATILE_UID_V1\n" + key + L"\n" + HexBytes(snapshot);
+    if (LoadVolatileUidRecord(path) == value ||
+        !Wh_SetStringValue((L"VolatileUidV1." + path).c_str(), value.c_str())) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_volatileUidMutex);
+    auto found = std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
+        [&](const auto& entry) { return entry.first == path; });
+    if (found != g_volatileUidHistory.end()) {
+        found->second = std::move(value);
+        return;
+    }
+    if (g_volatileUidHistory.size() == 128) {
+        g_volatileUidHistory.erase(g_volatileUidHistory.begin());
+    }
+    g_volatileUidHistory.emplace_back(path, std::move(value));
+}
+
+// Identical artwork keeps multi-icon apps (for example one icon per sensor) apart.
+bool FindVolatileUidPredecessor(
+    std::uint64_t identity, const std::wstring& key,
+    const std::vector<std::wstring>& canonical, std::wstring* predecessor
+) {
+    const auto path = VolatileUidPath(key);
+    std::vector<BYTE> snapshot;
+    if (path.empty() || std::find(canonical.begin(), canonical.end(), key) != canonical.end() ||
+        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot", &snapshot)) {
+        return false;
+    }
+    const std::wstring header = L"TOR_VOLATILE_UID_V1\n";
+    const auto value = LoadVolatileUidRecord(path);
+    const auto separator = value.find(L'\n', header.size());
+    if (value.compare(0, header.size(), header) != 0 || separator == std::wstring::npos) {
+        return false;
+    }
+    const auto stored = value.substr(header.size(), separator - header.size());
+    if (stored == key || VolatileUidPath(stored) != path ||
+        value.substr(separator + 1) != HexBytes(snapshot) ||
+        std::find(canonical.begin(), canonical.end(), stored) == canonical.end()) {
+        return false;
+    }
+    *predecessor = stored;
+    return true;
 }
 
 std::wstring BuildLogicalKey(
@@ -2326,6 +2419,49 @@ bool FindGuidContinuityPredecessorFromRegistry(
     return true;
 }
 
+bool IsSolePackageIconForVersion(
+    std::uint64_t identity, const ContinuityIdentityMetadata& metadata
+) {
+    const auto marker = metadata.normalizedExecutablePath.find(L"\\windowsapps\\");
+    if (marker == std::wstring::npos || metadata.packageVersion.empty()) {
+        return false;
+    }
+    const auto family = metadata.normalizedExecutablePath.substr(marker);
+    HKEY settingsKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kNotifyIconSettingsPath, 0, KEY_READ,
+                      &settingsKey) != ERROR_SUCCESS) {
+        return false;
+    }
+    const std::wstring self = MakeTrayEntrySubkey(identity);
+    unsigned int siblings = 0;
+    bool selfFound = false;
+    for (DWORD index = 0;; ++index) {
+        wchar_t name[64]{};
+        DWORD length = ARRAYSIZE(name);
+        const LONG status = RegEnumKeyExW(settingsKey, index, name, &length,
+                                          nullptr, nullptr, nullptr, nullptr);
+        if (status == ERROR_NO_MORE_ITEMS) {
+            break;
+        }
+        if (status != ERROR_SUCCESS) {
+            siblings = 2;
+            break;
+        }
+        std::vector<unsigned int> version;
+        const auto path = BuildWindowsAppsGuidContinuityPath(
+            QueryStringValue(name, L"ExecutablePath"), &version);
+        const auto candidateMarker = path.find(L"\\windowsapps\\");
+        if (candidateMarker == std::wstring::npos || version != metadata.packageVersion ||
+            path.substr(candidateMarker) != family) {
+            continue;
+        }
+        ++siblings;
+        selfFound = selfFound || self == name;
+    }
+    RegCloseKey(settingsKey);
+    return siblings == 1 && selfFound;
+}
+
 bool FindWindowsAppsUidCanonicalPredecessor(
     std::uint64_t targetIdentity,
     const std::wstring& targetKey,
@@ -2704,6 +2840,8 @@ bool AnalyzeContinuityGroup(
     ) {
         return false;
     }
+    targetMetadata.soleVersionIcon =
+        IsSolePackageIconForVersion(targetIdentity, targetMetadata);
 
     if (AnalyzePackageRollback(targetMetadata, targetKey, logicalSnapshot,
                                canonicalSnapshot, analysis)) {
@@ -2939,6 +3077,9 @@ bool AnalyzeContinuityGroup(
             std::wstring predecessorKey;
 
             if (FindWindowsAppsUidCanonicalPredecessor(
+                    targetIdentity, targetKey, canonicalSnapshot,
+                    &predecessorKey) ||
+                FindVolatileUidPredecessor(
                     targetIdentity, targetKey, canonicalSnapshot,
                     &predecessorKey)) {
                 analysis->identities.push_back(0);
@@ -5240,6 +5381,10 @@ TryReconcileCanonicalContinuityGroup(
 ) {
     const std::vector<std::wstring> canonicalSnapshot =
         GetCanonicalOrderSnapshot();
+    if (std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(), targetKey) !=
+            canonicalSnapshot.end()) {
+        RememberVolatileUidKey(targetMapping.windowsIdentity, targetKey);
+    }
     ContinuityIdentityMetadata targetMetadata;
 
     if (

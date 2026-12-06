@@ -67,6 +67,8 @@ bool QueryBinaryValue(const std::wstring& key, const wchar_t*, std::vector<BYTE>
 bool FindGuidContinuityPredecessorFromRegistry(
     const ContinuityIdentityMetadata&, const std::wstring&,
     const std::vector<std::wstring>&, std::uint64_t*, std::wstring*) { return false; }
+bool soleVersionIconFixture=false;
+bool IsSolePackageIconForVersion(std::uint64_t, const ContinuityIdentityMetadata&) { return soleVersionIconFixture; }
 ''' + section("bool FindWindowsAppsUidCanonicalPredecessor(", "bool ContainsCanonicalKeyLocked(") + r'''
 struct LiveIdentityMapping { void* implementation=nullptr; void* abi=nullptr; std::uint64_t windowsIdentity=0; };
 struct LiveOverflowEntry { std::uint64_t windowsIdentity=0; std::wstring logicalKey; bool mapped=false; bool uniqueLogical=true; };
@@ -273,6 +275,12 @@ int main() {
     entries[L"2"].icon={9,9,9};
     if (!check(TryReconcileCanonicalContinuityGroup(returned,returnedUidKey)==ContinuityReconcileResult::Deferred,
                "a package GUID with a different icon is not adopted or overwritten")) return 1;
+    soleVersionIconFixture=true;
+    if (!check(TryReconcileCanonicalContinuityGroup(returned,returnedUidKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{L"first",returnedUidKey,L"last"},
+               "the only icon of a package version keeps its position after an artwork change")) return 1;
+    soleVersionIconFixture=false;
+    canonicalFixture={L"first",guidKey,L"last"};
     entries[L"2"].icon={1,2,3};
     const std::wstring secondGuid=L"guid:{second-package-icon}";
     entries[L"4"]=entries[L"2"];entries[L"4"].guid=L"{second-package-icon}";
@@ -430,6 +438,21 @@ int main() {
     if (!check(TryReconcileCanonicalContinuityGroup(rollback,rollbackKey)==ContinuityReconcileResult::Reconciled &&
                canonicalFixture==std::vector<std::wstring>{L"before",rollbackKey,L"after"},
                "a verified rollback succeeds after temporary blockers are removed")) return 1;
+    const std::wstring launchOne=LR"(uid:51|path:c:\tools\monitor.exe)";
+    const std::wstring launchTwo=LR"(uid:52|path:c:\tools\monitor.exe)";
+    entries[L"400"]={51,LR"(c:\tools\monitor.exe)",L"Monitor",{6,6,6}};
+    entries[L"401"]={52,LR"(c:\tools\monitor.exe)",L"Monitor",{6,6,6}};
+    LiveIdentityMapping firstLaunch; firstLaunch.windowsIdentity=400;
+    LiveIdentityMapping secondLaunch; secondLaunch.windowsIdentity=401;
+    canonicalFixture={L"before",launchOne,L"after",L"end"};
+    logicalFixture={{400,launchOne,true}};
+    liveFixture={true,true,1,1,{{400,launchOne,true}}};
+    TryReconcileCanonicalContinuityGroup(firstLaunch,launchOne);
+    logicalFixture={{400,launchOne,true},{401,launchTwo,true}};
+    liveFixture={true,true,1,1,{{401,launchTwo,true}}};
+    if (!check(TryReconcileCanonicalContinuityGroup(secondLaunch,launchTwo)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{L"before",launchTwo,L"after",L"end"},
+               "a relaunch with a new UID keeps the previous launch position")) return 1;
     std::cout << "PASS: continuity group selection\n";
 }
 '''
