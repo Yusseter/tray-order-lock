@@ -112,6 +112,15 @@ bool EnsurePersistentDevelopmentLogDirectory(const std::wstring& path) {
         return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
     }
 
+    // The mod storage folder may not exist yet, so missing parents are created
+    // too.
+    const std::size_t parent = path.find_last_of(L'\\');
+
+    if (parent != std::wstring::npos && parent > 2 &&
+        !EnsurePersistentDevelopmentLogDirectory(path.substr(0, parent))) {
+        return false;
+    }
+
     if (CreateDirectoryW(path.c_str(), nullptr)) {
         return true;
     }
@@ -172,17 +181,17 @@ void InitializePersistentDevelopmentLogLocked() {
 
     g_persistentDevelopmentLogInitialized = true;
 
-    wchar_t localAppData[32768]{};
+    // Windhawk removes the mod storage folder together with the mod.
+    std::vector<wchar_t> storagePath(32768);
 
-    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData,
-                                                 ARRAYSIZE(localAppData));
+    const std::size_t length =
+        Wh_GetModStoragePath(storagePath.data(), storagePath.size());
 
-    if (!length || length >= ARRAYSIZE(localAppData)) {
+    if (!length) {
         return;
     }
 
-    std::wstring rootDirectory(localAppData, length);
-    rootDirectory += L"\\TrayOrderLock";
+    const std::wstring rootDirectory(storagePath.data(), length);
 
     if (!EnsurePersistentDevelopmentLogDirectory(rootDirectory)) {
         return;
@@ -251,10 +260,26 @@ void InitializePersistentDevelopmentLogLocked() {
 
 void AppendPersistentDevelopmentLog(int sourceLine,
                                     const char* sourceFunction,
-                                    const wchar_t* message) {
-    if (!g_fileLoggingEnabled.load(std::memory_order_acquire)) {
-        return;
+                                    const wchar_t* format,
+                                    ...) {
+    va_list args;
+    va_start(args, format);
+
+    va_list sizeArgs;
+    va_copy(sizeArgs, args);
+
+    const int messageLength = _vscwprintf(format, sizeArgs);
+
+    va_end(sizeArgs);
+
+    std::wstring message(messageLength > 0 ? messageLength : 0, L'\0');
+
+    if (messageLength > 0) {
+        _vsnwprintf_s(message.data(), message.size() + 1, _TRUNCATE, format,
+                      args);
     }
+
+    va_end(args);
 
     SYSTEMTIME now{};
     GetLocalTime(&now);
@@ -282,24 +307,6 @@ void AppendPersistentDevelopmentLog(int sourceLine,
     WritePersistentDevelopmentLogRawLocked(output);
 }
 
-void PersistentWhLog(int sourceLine,
-                     const char* sourceFunction,
-                     const wchar_t* format,
-                     ...) {
-    wchar_t message[32768]{};
-
-    va_list args;
-    va_start(args, format);
-
-    _vsnwprintf_s(message, ARRAYSIZE(message), _TRUNCATE, format, args);
-
-    va_end(args);
-
-    AppendPersistentDevelopmentLog(sourceLine, sourceFunction, message);
-
-    Wh_Log(L"[source=%d:%S] %s", sourceLine, sourceFunction, message);
-}
-
 void ClosePersistentDevelopmentLog() {
     std::lock_guard<std::mutex> lock(g_persistentDevelopmentLogMutex);
 
@@ -323,9 +330,15 @@ void LoadFileLoggingSetting() {
     }
 }
 
-#define TOR_LOG(message, ...)                                            \
-    do {                                                                 \
-        PersistentWhLog(__LINE__, __FUNCTION__, message, ##__VA_ARGS__); \
+// Messages are formatted only for an enabled log, so disabled logging costs
+// two flag checks.
+#define TOR_LOG(message, ...)                                       \
+    do {                                                            \
+        Wh_Log(message, ##__VA_ARGS__);                             \
+        if (g_fileLoggingEnabled.load(std::memory_order_acquire)) { \
+            AppendPersistentDevelopmentLog(__LINE__, __FUNCTION__,  \
+                                           message, ##__VA_ARGS__); \
+        }                                                           \
     } while (0)
 
 constexpr wchar_t kNotifyIconSettingsPath[] =
@@ -5533,27 +5546,16 @@ void* __cdecl NotificationAreaIcon2_Constructor_Hook(
         }
     }
 
-    const UIOrderSnapshot current = CaptureUIOrderSnapshot();
-
-    const unsigned int identityOccurrences =
-        CountIdentity(current, windowsIdentity);
-
-    const std::wstring logicalKey =
-        windowsIdentity != 0 ? BuildLogicalKey(windowsIdentity) : L"";
-
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTED "
         L"call=%llu "
         L"implementation=%p "
         L"abi=%p "
         L"windowsIdentity=%llu "
-        L"queryResult=0x%08X "
-        L"uiOrderOccurrences=%u "
-        L"logicalSupported=%d",
+        L"queryResult=0x%08X",
         callNumber, pThis, queriedAbi,
         static_cast<unsigned long long>(windowsIdentity),
-        static_cast<unsigned int>(queryResult), identityOccurrences,
-        logicalKey.empty() ? 0 : 1);
+        static_cast<unsigned int>(queryResult));
 
     if (SUCCEEDED(queryResult) && queriedAbi && windowsIdentity != 0) {
         LiveIdentityMapping mapping;
@@ -5574,12 +5576,9 @@ void* __cdecl NotificationAreaIcon2_Constructor_Hook(
             L"mapped=%llu "
             L"implementation=%p "
             L"abi=%p "
-            L"windowsIdentity=%llu "
-            L"uiOrderOccurrences=%u "
-            L"logicalSupported=%d",
+            L"windowsIdentity=%llu",
             mapped, pThis, queriedAbi,
-            static_cast<unsigned long long>(windowsIdentity),
-            identityOccurrences, logicalKey.empty() ? 0 : 1);
+            static_cast<unsigned long long>(windowsIdentity));
     }
 
     if (queriedAbi) {
