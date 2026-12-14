@@ -5,7 +5,7 @@ still allowing user-controlled reordering.
 
 ## Status
 
-Tray Order Lock 0.3.0 is the current standalone release.
+Tray Order Lock 0.3.1 is the current standalone release.
 
 Long-term real-world use of 0.2.0 exposed order drift in
 **Preserve order, allow manual changes** mode. The causes were identity changes
