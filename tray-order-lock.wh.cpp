@@ -413,9 +413,9 @@ struct LiveOverflowSnapshot {
 };
 
 using NotificationAreaIcon2_Constructor_t =
-    void(__cdecl*)(void* pThis,
-                   void* identityRvalueReference,
-                   void* settingsPairReference);
+    void*(__cdecl*)(void* pThis,
+                    void* identityRvalueReference,
+                    void* settingsPairReference);
 
 using NotificationAreaIcon_QueryInterface_t = int(
     __cdecl*)(void* iconImplementation, const GUID& interfaceId, void** result);
@@ -4096,14 +4096,21 @@ bool AdoptNewIconFromUiOrder(const std::wstring& targetKey,
 void RecordRestoreObservationSkip(const wchar_t* reason,
                                   std::uint64_t windowsIdentity);
 
+// MoveIcon takes its NotificationAreaIcon by value and the callee destroys it,
+// so the callee gets a reference of its own.
+void MoveIconThroughManager(void* manager, void* iconAbi, unsigned int index) {
+    reinterpret_cast<IUnknown*>(iconAbi)->AddRef();
+    void* iconArgument = iconAbi;
+    NotificationAreaIconManager_MoveIcon(manager, &iconArgument,
+                                         kOverflowLocation, index);
+}
+
 void MoveLiveOverflowIcon(void* manager,
                           void* iconAbi,
                           unsigned int index,
                           void* taskbarModel5) {
     if (manager && NotificationAreaIconManager_MoveIcon) {
-        void* iconArgument = iconAbi;
-        NotificationAreaIconManager_MoveIcon(manager, &iconArgument,
-                                             kOverflowLocation, index);
+        MoveIconThroughManager(manager, iconAbi, index);
     } else if (taskbarModel5 &&
                TaskbarModel_MoveNotificationAreaIcon_Original) {
         TaskbarModel_MoveNotificationAreaIcon_Original(
@@ -5146,11 +5153,9 @@ void ReconcileKnownLiveOverflowOrder(void* manager,
                     predicted.begin() + sourceIndex,
                     predicted.begin() + sourceIndex + 1);
 
-        void* iconArgumentStorage = liveAbi;
         g_internalMoveDepth++;
-        NotificationAreaIconManager_MoveIcon(
-            manager, &iconArgumentStorage, kOverflowLocation,
-            static_cast<unsigned int>(correctIndex));
+        MoveIconThroughManager(manager, liveAbi,
+                               static_cast<unsigned int>(correctIndex));
         g_internalMoveDepth--;
         reinterpret_cast<IUnknown*>(liveAbi)->Release();
 
@@ -5255,7 +5260,8 @@ int __cdecl TaskbarModel_GetOverflowIcons_Hook(void* pThis, void** result) {
 
     return originalResult;
 }
-void __cdecl NotificationAreaIcon2_Constructor_Hook(
+// MSVC constructors return this, and callers may use the returned value.
+void* __cdecl NotificationAreaIcon2_Constructor_Hook(
     void* pThis,
     void* identityRvalueReference,
     void* settingsPairReference) {
@@ -5269,8 +5275,8 @@ void __cdecl NotificationAreaIcon2_Constructor_Hook(
                     sizeof(windowsIdentity));
     }
 
-    NotificationAreaIcon2_Constructor_Original(pThis, identityRvalueReference,
-                                               settingsPairReference);
+    void* result = NotificationAreaIcon2_Constructor_Original(
+        pThis, identityRvalueReference, settingsPairReference);
 
     void* queriedAbi = nullptr;
 
@@ -5439,6 +5445,8 @@ void __cdecl NotificationAreaIcon2_Constructor_Hook(
     if (queriedAbi) {
         reinterpret_cast<IUnknown*>(queriedAbi)->Release();
     }
+
+    return result;
 }
 
 OrderingBehavior GetOrderingBehavior() {

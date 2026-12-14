@@ -77,6 +77,7 @@ struct IUnknown {
         if(!interfaceAvailable){*value=nullptr;return E_FAIL;}
         *value=this;++held;return 0;
     }
+    unsigned AddRef(){return ++held;}
     unsigned Release(){return --held;}
 } model,icon;
 int modelIid=5;
@@ -87,7 +88,7 @@ auto TaskbarModel_MoveNotificationAreaIcon_Original=&modelMove;
 void managerMove(void*,void**,int,unsigned){++moves;}
 auto NotificationAreaIconManager_MoveIcon=&managerMove;
 constexpr int kOverflowLocation=1;
-''' + section("void MoveLiveOverflowIcon(", "void HandleNewIcon(") + r'''
+''' + section("void MoveIconThroughManager(", "void HandleNewIcon(") + r'''
 struct LiveOverflowEntry {std::uint64_t windowsIdentity;std::wstring logicalKey;bool mapped=true,uniqueLogical=true;};
 struct LiveOverflowSnapshot {bool valid=true;unsigned size=1,mappedEntries=1;std::vector<LiveOverflowEntry> entries{{2,L"updated"}};};
 struct LiveIdentityMapping {std::uint64_t windowsIdentity=2;};
