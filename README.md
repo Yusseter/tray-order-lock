@@ -132,6 +132,7 @@ validation history.
 ```text
 tray-order-lock.wh.cpp
 README.md
+AGENTS.md
 LICENSE
 docs/
 └── research.md
