@@ -79,6 +79,7 @@ executable paths and tooltips, stay on the local computer and are pruned to
 
 #include <windows.h>
 #include <objbase.h>
+#include <sddl.h>
 #include <unknwn.h>
 #include <windhawk_utils.h>
 
@@ -332,14 +333,22 @@ constexpr wchar_t kNotifyIconSettingsPath[] =
 
 constexpr wchar_t kUIOrderListValueName[] = L"UIOrderList";
 
-constexpr wchar_t kCanonicalOrderValueName[] = L"CanonicalOrderV200";
+// Value names get the current user's prefix from StorageName().
+constexpr wchar_t kCanonicalOrderValueName[] = L"CanonicalOrderV300";
 
 constexpr wchar_t kLiveBaselineTrustedValueName[] =
     L"CanonicalLiveBaselineTrustedV1";
 
 constexpr wchar_t kLiveBaselineSizeValueName[] = L"CanonicalLiveBaselineSizeV1";
 
-constexpr wchar_t kCanonicalStorageHeader[] = L"TRAY_ORDER_LOCK_V200";
+constexpr wchar_t kCanonicalStorageHeader[] = L"TRAY_ORDER_LOCK_V300";
+
+// Versions before 0.4.0 kept one machine-wide order with line-break separators.
+constexpr wchar_t kLegacyCanonicalOrderValueName[] = L"CanonicalOrderV200";
+
+constexpr wchar_t kLegacyCanonicalStorageHeader[] = L"TRAY_ORDER_LOCK_V200";
+
+constexpr wchar_t kLegacyStorageClaimedValueName[] = L"LegacyStorageClaimedV1";
 
 constexpr std::size_t kMaximumStoredOrderChars = 262144;
 
@@ -991,6 +1000,30 @@ std::wstring NormalizeContinuityTooltip(std::wstring value) {
     return ToLower(value.substr(first, last - first));
 }
 
+// Windhawk storage is shared by every user of the PC, but each user has their own
+// tray order, so value names start with the user's SID.
+std::wstring g_storagePrefix;
+
+std::wstring StorageName(const std::wstring& name) {
+    return g_storagePrefix + name;
+}
+
+// Keys contain paths, which can hold characters that portable Windhawk does not
+// accept in value names.
+std::wstring HashedStorageName(const wchar_t* kind, const std::wstring& key) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (wchar_t character : key) {
+        hash ^= static_cast<std::uint16_t>(character);
+        hash *= 1099511628211ULL;
+    }
+    constexpr wchar_t hex[] = L"0123456789abcdef";
+    std::wstring name = std::wstring(kind) + L".";
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        name += hex[(hash >> shift) & 15];
+    }
+    return StorageName(name);
+}
+
 // Keep package identity evidence when Windows prunes its old tray registry entry.
 std::mutex g_packageHistoryMutex;
 std::vector<std::pair<std::wstring, std::wstring>> g_packageHistory;
@@ -1001,11 +1034,11 @@ void RememberPackageIdentity(const std::wstring& key,
                              const std::vector<BYTE>& snapshot) {
     if ((key.compare(0, 5, L"guid:") != 0 && key.compare(0, 4, L"uid:") != 0) ||
         key.size() > 2048 ||
-        path.find_first_of(L"\r\n") != std::wstring::npos ||
+        path.find_first_of(L"\t\r\n") != std::wstring::npos ||
         path.size() > 32768 || snapshot.empty() || snapshot.size() > 32768) {
         return;
     }
-    std::wstring value = L"TOR_PACKAGE_V1\n" + path + L"\n";
+    std::wstring value = L"TOR_PACKAGE_V2\t" + key + L"\t" + path + L"\t";
     constexpr wchar_t hex[] = L"0123456789abcdef";
     for (BYTE byte : snapshot) {
         value += hex[byte >> 4];
@@ -1018,7 +1051,7 @@ void RememberPackageIdentity(const std::wstring& key,
     if (found != g_packageHistory.end() && found->second == value) {
         return;
     }
-    if (Wh_SetStringValue((L"PackageIdentityV1." + key).c_str(),
+    if (Wh_SetStringValue(HashedStorageName(L"PackageIdentityV2", key).c_str(),
                           value.c_str())) {
         if (found != g_packageHistory.end()) {
             found->second = std::move(value);
@@ -1048,17 +1081,18 @@ bool LoadPackageIdentity(const std::wstring& key,
             value = found->second;
         } else {
             std::vector<wchar_t> buffer(kPackageHistoryChars);
-            const auto length =
-                Wh_GetStringValue((L"PackageIdentityV1." + key).c_str(),
-                                  buffer.data(), buffer.size());
+            const auto length = Wh_GetStringValue(
+                HashedStorageName(L"PackageIdentityV2", key).c_str(),
+                buffer.data(), buffer.size());
             if (length == 0 || length >= buffer.size()) {
                 return false;
             }
             value.assign(buffer.data(), length);
         }
     }
-    const std::wstring header = L"TOR_PACKAGE_V1\n";
-    const auto separator = value.find(L'\n', header.size());
+    // The stored key guards against a hash collision in the value name.
+    const std::wstring header = L"TOR_PACKAGE_V2\t" + key + L"\t";
+    const auto separator = value.find(L'\t', header.size());
     if (value.compare(0, header.size(), header) != 0 ||
         separator == std::wstring::npos || separator - header.size() > 32768) {
         return false;
@@ -1252,8 +1286,9 @@ std::wstring LoadVolatileUidRecord(const std::wstring& path) {
         return found->second;
     }
     std::vector<wchar_t> buffer(kPackageHistoryChars);
-    const auto length = Wh_GetStringValue((L"VolatileUidV1." + path).c_str(),
-                                          buffer.data(), buffer.size());
+    const auto length =
+        Wh_GetStringValue(HashedStorageName(L"VolatileUidV2", path).c_str(),
+                          buffer.data(), buffer.size());
     return length == 0 || length >= buffer.size()
                ? L""
                : std::wstring(buffer.data(), length);
@@ -1269,9 +1304,10 @@ void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
         return;
     }
     std::wstring value =
-        L"TOR_VOLATILE_UID_V1\n" + key + L"\n" + HexBytes(snapshot);
+        L"TOR_VOLATILE_UID_V2\t" + key + L"\t" + HexBytes(snapshot);
     if (LoadVolatileUidRecord(path) == value ||
-        !Wh_SetStringValue((L"VolatileUidV1." + path).c_str(), value.c_str())) {
+        !Wh_SetStringValue(HashedStorageName(L"VolatileUidV2", path).c_str(),
+                           value.c_str())) {
         return;
     }
     std::lock_guard<std::mutex> lock(g_volatileUidMutex);
@@ -1301,9 +1337,10 @@ bool FindVolatileUidPredecessor(std::uint64_t identity,
                           &snapshot)) {
         return false;
     }
-    const std::wstring header = L"TOR_VOLATILE_UID_V1\n";
+    // The stored key's path guards against a hash collision in the value name.
+    const std::wstring header = L"TOR_VOLATILE_UID_V2\t";
     const auto value = LoadVolatileUidRecord(path);
-    const auto separator = value.find(L'\n', header.size());
+    const auto separator = value.find(L'\t', header.size());
     if (value.compare(0, header.size(), header) != 0 ||
         separator == std::wstring::npos) {
         return false;
@@ -2306,14 +2343,13 @@ bool ContainsCanonicalKeyLocked(const std::wstring& key) {
 }
 
 std::wstring SerializeCanonicalOrderLocked() {
+    // Portable Windhawk storage cannot hold line breaks; keys never contain tabs.
     std::wstring serialized = kCanonicalStorageHeader;
 
-    serialized += L'\n';
-
     for (const std::wstring& key : g_canonicalOrder) {
-        serialized += key;
+        serialized += L'\t';
 
-        serialized += L'\n';
+        serialized += key;
     }
 
     return serialized;
@@ -2356,8 +2392,8 @@ bool PersistCanonicalOrderLocked() {
     const std::uint64_t fingerprint =
         DiagnosticCanonicalFingerprint(g_canonicalOrder);
 
-    const BOOL succeeded =
-        Wh_SetStringValue(kCanonicalOrderValueName, serialized.c_str());
+    const BOOL succeeded = Wh_SetStringValue(
+        StorageName(kCanonicalOrderValueName).c_str(), serialized.c_str());
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_CANONICAL_WRITE "
@@ -2373,57 +2409,156 @@ bool PersistCanonicalOrderLocked() {
     return succeeded != FALSE;
 }
 
-bool LoadCanonicalOrderLocked() {
+std::wstring ReadStorageString(const std::wstring& name) {
     std::vector<wchar_t> buffer(kMaximumStoredOrderChars, L'\0');
 
-    const std::size_t length = Wh_GetStringValue(kCanonicalOrderValueName,
-                                                 buffer.data(), buffer.size());
+    const std::size_t length =
+        Wh_GetStringValue(name.c_str(), buffer.data(), buffer.size());
 
-    if (length == 0) {
-        return false;
-    }
+    return length == 0 || length >= buffer.size()
+               ? L""
+               : std::wstring(buffer.data(), length);
+}
 
-    const std::wstring serialized(buffer.data(), length);
+bool ParseStoredOrder(const std::wstring& serialized,
+                      const wchar_t* header,
+                      wchar_t separator,
+                      std::vector<std::wstring>* order) {
+    const std::wstring expectedPrefix = std::wstring(header) + separator;
 
-    const std::wstring expectedPrefix =
-        std::wstring(kCanonicalStorageHeader) + L'\n';
-
-    if (serialized.size() < expectedPrefix.size() ||
-        serialized.compare(0, expectedPrefix.size(), expectedPrefix) != 0) {
+    if (serialized.compare(0, expectedPrefix.size(), expectedPrefix) != 0) {
         return false;
     }
 
     std::vector<std::wstring> loaded;
 
-    std::size_t lineStart = expectedPrefix.size();
+    std::size_t start = expectedPrefix.size();
 
-    while (lineStart < serialized.size()) {
-        const std::size_t lineEnd = serialized.find(L'\n', lineStart);
+    while (start < serialized.size()) {
+        const std::size_t found = serialized.find(separator, start);
 
         const std::size_t end =
-            lineEnd == std::wstring::npos ? serialized.size() : lineEnd;
+            found == std::wstring::npos ? serialized.size() : found;
 
-        const std::wstring key = serialized.substr(lineStart, end - lineStart);
+        const std::wstring key = serialized.substr(start, end - start);
 
         if (!key.empty() &&
             std::find(loaded.begin(), loaded.end(), key) == loaded.end()) {
             loaded.push_back(key);
         }
 
-        if (lineEnd == std::wstring::npos) {
+        if (found == std::wstring::npos) {
             break;
         }
 
-        lineStart = lineEnd + 1;
+        start = found + 1;
     }
 
     if (loaded.empty()) {
         return false;
     }
 
-    g_canonicalOrder = std::move(loaded);
+    *order = std::move(loaded);
 
     return true;
+}
+
+bool LoadCanonicalOrderLocked() {
+    return ParseStoredOrder(
+        ReadStorageString(StorageName(kCanonicalOrderValueName)),
+        kCanonicalStorageHeader, L'\t', &g_canonicalOrder);
+}
+
+// Copies the machine-wide records of earlier versions to the current user's
+// names. The first user whose Explorer starts claims them. The old values stay,
+// so an earlier version still finds its order after a downgrade.
+void MigrateLegacyStorageLocked() {
+    if (!ReadStorageString(StorageName(kCanonicalOrderValueName)).empty() ||
+        Wh_GetIntValue(kLegacyStorageClaimedValueName, 0) != 0) {
+        return;
+    }
+
+    std::vector<std::wstring> legacyOrder;
+
+    if (!ParseStoredOrder(ReadStorageString(kLegacyCanonicalOrderValueName),
+                          kLegacyCanonicalStorageHeader, L'\n', &legacyOrder)) {
+        return;
+    }
+
+    unsigned int packageRecords = 0;
+    std::vector<std::wstring> volatileUidPaths;
+
+    for (const std::wstring& key : legacyOrder) {
+        const std::wstring packageHeader = L"TOR_PACKAGE_V1\n";
+        const std::wstring package =
+            ReadStorageString(L"PackageIdentityV1." + key);
+        const auto packageSeparator = package.find(L'\n', packageHeader.size());
+
+        if (package.compare(0, packageHeader.size(), packageHeader) == 0 &&
+            packageSeparator != std::wstring::npos &&
+            Wh_SetStringValue(
+                HashedStorageName(L"PackageIdentityV2", key).c_str(),
+                (L"TOR_PACKAGE_V2\t" + key + L"\t" +
+                 package.substr(packageHeader.size(),
+                                packageSeparator - packageHeader.size()) +
+                 L"\t" + package.substr(packageSeparator + 1))
+                    .c_str())) {
+            packageRecords++;
+        }
+
+        const std::wstring path = VolatileUidPath(key);
+        const std::wstring volatileHeader = L"TOR_VOLATILE_UID_V1\n";
+        // UID keys of one executable share a single record.
+        const bool newPath =
+            !path.empty() &&
+            std::find(volatileUidPaths.begin(), volatileUidPaths.end(), path) ==
+                volatileUidPaths.end();
+        const std::wstring volatileUid =
+            newPath ? ReadStorageString(L"VolatileUidV1." + path) : L"";
+        const auto volatileSeparator =
+            volatileUid.find(L'\n', volatileHeader.size());
+
+        if (volatileUid.compare(0, volatileHeader.size(), volatileHeader) ==
+                0 &&
+            volatileSeparator != std::wstring::npos &&
+            Wh_SetStringValue(
+                HashedStorageName(L"VolatileUidV2", path).c_str(),
+                (L"TOR_VOLATILE_UID_V2\t" +
+                 volatileUid.substr(volatileHeader.size(),
+                                    volatileSeparator - volatileHeader.size()) +
+                 L"\t" + volatileUid.substr(volatileSeparator + 1))
+                    .c_str())) {
+            volatileUidPaths.push_back(path);
+        }
+    }
+
+    g_canonicalOrder = legacyOrder;
+
+    std::vector<std::wstring> stored;
+
+    const bool migrated =
+        PersistCanonicalOrderLocked() &&
+        ParseStoredOrder(
+            ReadStorageString(StorageName(kCanonicalOrderValueName)),
+            kCanonicalStorageHeader, L'\t', &stored) &&
+        stored == legacyOrder;
+
+    if (migrated) {
+        Wh_SetIntValue(StorageName(kLiveBaselineSizeValueName).c_str(),
+                       Wh_GetIntValue(kLiveBaselineSizeValueName, 0));
+        Wh_SetIntValue(StorageName(kLiveBaselineTrustedValueName).c_str(),
+                       Wh_GetIntValue(kLiveBaselineTrustedValueName, 0));
+        Wh_SetIntValue(kLegacyStorageClaimedValueName, 1);
+    }
+
+    TOR_LOG(
+        L"TRAY_ORDER_LOCK_LEGACY_STORAGE_MIGRATION "
+        L"migrated=%d "
+        L"canonicalEntries=%llu "
+        L"packageRecords=%u "
+        L"volatileUidRecords=%u",
+        migrated ? 1 : 0, static_cast<unsigned long long>(legacyOrder.size()),
+        packageRecords, static_cast<unsigned int>(volatileUidPaths.size()));
 }
 
 unsigned int MergeLiveKeysLocked(
@@ -2535,15 +2670,19 @@ void InitializeCanonicalState() {
 
     std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
+    MigrateLegacyStorageLocked();
+
     const bool loaded = LoadCanonicalOrderLocked();
 
     g_canonicalLoadedFromStorage = loaded;
 
-    const int savedBaselineSize = Wh_GetIntValue(kLiveBaselineSizeValueName, 0);
+    const int savedBaselineSize =
+        Wh_GetIntValue(StorageName(kLiveBaselineSizeValueName).c_str(), 0);
 
     const bool trustedBaseline =
         loaded && savedBaselineSize >= 2 && savedBaselineSize <= 64 &&
-        Wh_GetIntValue(kLiveBaselineTrustedValueName, 0) == 1;
+        Wh_GetIntValue(StorageName(kLiveBaselineTrustedValueName).c_str(), 0) ==
+            1;
 
     g_liveBaselineTrusted.store(trustedBaseline, std::memory_order_release);
 
@@ -3080,7 +3219,8 @@ void LearnManualMove(const UIOrderSnapshot& after,
         g_liveBaselineActiveInSession.load(std::memory_order_acquire);
 
     const bool baselineInvalidated =
-        Wh_SetIntValue(kLiveBaselineTrustedValueName, 0) != FALSE;
+        Wh_SetIntValue(StorageName(kLiveBaselineTrustedValueName).c_str(), 0) !=
+        FALSE;
 
     g_liveBaselineTrusted.store(false, std::memory_order_release);
 
@@ -3112,12 +3252,13 @@ void LearnManualMove(const UIOrderSnapshot& after,
 
     if (liveRebased) {
         const bool sizePersisted =
-            Wh_SetIntValue(kLiveBaselineSizeValueName,
+            Wh_SetIntValue(StorageName(kLiveBaselineSizeValueName).c_str(),
                            static_cast<int>(liveAfterManual.size)) != FALSE;
 
         baselinePersisted =
             sizePersisted &&
-            Wh_SetIntValue(kLiveBaselineTrustedValueName, 1) != FALSE;
+            Wh_SetIntValue(StorageName(kLiveBaselineTrustedValueName).c_str(),
+                           1) != FALSE;
 
         if (baselinePersisted) {
             g_liveBaselineSize.store(liveAfterManual.size,
@@ -5959,6 +6100,32 @@ HWND WINAPI CreateWindowExW_Hook(DWORD dwExStyle,
 
 }  // namespace
 
+std::wstring CurrentUserStoragePrefix() {
+    HANDLE token = nullptr;
+
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return L"";
+    }
+
+    std::wstring prefix;
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::vector<BYTE> buffer(size);
+    PWSTR sid = nullptr;
+
+    if (size &&
+        GetTokenInformation(token, TokenUser, buffer.data(), size, &size) &&
+        ConvertSidToStringSidW(
+            reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid, &sid)) {
+        prefix = std::wstring(sid) + L".";
+        LocalFree(sid);
+    }
+
+    CloseHandle(token);
+
+    return prefix;
+}
+
 BOOL Wh_ModInit() {
     g_deferredRetryStopping.store(false, std::memory_order_release);
     // Read before the first log line so the startup log follows the setting.
@@ -6023,6 +6190,8 @@ BOOL Wh_ModInit() {
     }
 
     LoadSettings();
+
+    g_storagePrefix = CurrentUserStoragePrefix();
 
     InitializeCanonicalState();
 

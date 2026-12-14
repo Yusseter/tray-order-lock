@@ -226,7 +226,7 @@ int main() {
                canonicalFixture==std::vector<std::wstring>{L"first",targetKey,L"last"},
                "cached predecessor identity resolves after the old registry entry is pruned")) return 1;
     canonicalFixture={L"first",oldKey,L"last"};
-    packageStorage.erase(L"PackageIdentityV1."+oldKey);
+    packageStorage.erase(HashedStorageName(L"PackageIdentityV2",oldKey));
     g_packageHistory.clear();
     entries[L"2"].tooltip=L"Example";
     if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&

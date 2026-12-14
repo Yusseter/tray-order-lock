@@ -98,13 +98,20 @@ int main() {
     if (!check(LoadPackageIdentity(uidKey,&stored) && !stored.guidBacked && stored.uid==3 &&
                ContinuityIdentityMatches(b,stored), "UID evidence also survives session changes")) return 1;
     if (!check(ContinuityIdentityMatches(e,stored), "cached UID evidence matches an updated icon")) return 1;
-    packageStorage[L"PackageIdentityV1."+storedGuid]=L"TOR_PACKAGE_V1\n"+entries[L"2"].path+L"\n0g";
+    const auto guidName=HashedStorageName(L"PackageIdentityV2",storedGuid);
+    const auto guidRecord=packageStorage[guidName];
+    packageStorage[guidName]=L"TOR_PACKAGE_V2\tguid:{other}\t"+entries[L"2"].path+L"\t01";
+    if (!check(!LoadPackageIdentity(storedGuid,&stored), "a record stored for another key is rejected")) return 1;
+    packageStorage[guidName]=guidRecord;
+    if (!check(LoadPackageIdentity(storedGuid,&stored) && guidRecord.find(L'\n')==std::wstring::npos,
+               "package records contain no line breaks")) return 1;
+    packageStorage[guidName]=L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0g";
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "invalid hex metadata is rejected")) return 1;
-    packageStorage[L"PackageIdentityV1."+storedGuid]=L"TOR_PACKAGE_V1\n"+entries[L"2"].path+L"\n0";
+    packageStorage[guidName]=L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0";
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "truncated metadata is rejected")) return 1;
-    packageStorage[L"PackageIdentityV1."+storedGuid]=L"unknown-version\n"+entries[L"2"].path+L"\n01";
+    packageStorage[guidName]=L"unknown-version\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t01";
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "unsupported metadata format is rejected")) return 1;
-    packageStorage[L"PackageIdentityV1."+uidKey]=L"TOR_PACKAGE_V1\n"+entries[L"3"].path+L"\n010203";
+    packageStorage[HashedStorageName(L"PackageIdentityV2",uidKey)]=L"TOR_PACKAGE_V2\t"+uidKey+L"\t"+entries[L"3"].path+L"\t010203";
     if (!check(!LoadPackageIdentity(uidKey,&stored), "a UID record with the wrong executable is rejected")) return 1;
     ContinuityIdentityMetadata guidOld,guidNew;
     guidOld.guidBacked=guidNew.guidBacked=true;
@@ -135,7 +142,7 @@ int main() {
     if (!check(!FindVolatileUidPredecessor(21,volatileNew,{L"first"},&volatilePredecessor),
                "a recorded key missing from canonical order is ignored")) return 1;
     RememberVolatileUidKey(1,L"uid:3|path:"+BuildVersionNormalizedPath(entries[L"1"].path));
-    if (!check(packageStorage.count(L"VolatileUidV1."+BuildVersionNormalizedPath(entries[L"1"].path))==0,
+    if (!check(packageStorage.count(HashedStorageName(L"VolatileUidV2",BuildVersionNormalizedPath(entries[L"1"].path)))==0,
                "packaged UID keys stay with package continuity")) return 1;
     packageWriteSuccess=false;
     RememberPackageIdentity(L"guid:{failed-write}",entries[L"2"].path,entries[L"2"].icon);
