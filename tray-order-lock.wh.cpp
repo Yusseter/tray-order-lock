@@ -1644,7 +1644,7 @@ bool IsSolePackageIconForVersion(std::uint64_t identity,
                       &settingsKey) != ERROR_SUCCESS) {
         return false;
     }
-    const std::wstring self = MakeTrayEntrySubkey(identity);
+    const std::wstring self = std::to_wstring(identity);
     unsigned int siblings = 0;
     bool selfFound = false;
     for (DWORD index = 0;; ++index) {
@@ -1661,7 +1661,10 @@ bool IsSolePackageIconForVersion(std::uint64_t identity,
         }
         std::vector<unsigned int> version;
         const auto path = BuildWindowsAppsGuidContinuityPath(
-            QueryStringValue(name, L"ExecutablePath"), &version);
+            QueryStringValue(
+                std::wstring(kNotifyIconSettingsPath) + L"\\" + name,
+                L"ExecutablePath"),
+            &version);
         const auto candidateMarker = path.find(L"\\windowsapps\\");
         if (candidateMarker == std::wstring::npos ||
             version != metadata.packageVersion ||
