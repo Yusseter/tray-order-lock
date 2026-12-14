@@ -24,8 +24,9 @@ Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister. Son komut kayn
 ## Rules
 
 - Mod davranışını sentetik elle testlerle değil, günlük kullanım ve modun loglarıyla doğrula. Loglar `%LOCALAPPDATA%\TrayOrderLock\Logs` altındadır ve modun **Write diagnostic log files** ayarı açıkken yazılır; aktif log dosyasını `FileShare` `ReadWrite|Delete` ile aç.
+- Claude masaüstü uygulamasından çalışan araçların HKCU'ya yazdıkları, uygulamanın özel kayıt defteri kopyasına gider; gerçek kayıt defteri değişmez. Bu kopyadaki `Control Panel\NotifyIconSettings` artık eskimiş durumda. Bu anahtarı araçlardan WMI `StdRegProv` ile oku (HKCU için `hDefKey` `2147483649`). HKCU'ya yazan işleri kullanıcının kendi PowerShell penceresinde çalıştıracağı bir scriptle yap.
 - Bildirilen bir sıra kaymasında yalnızca adı geçen uygulamayı değil, aynı kimlik değişikliği türünü (paket sürümü, `IconGuid`, UID, ikon görseli) yaşayabilecek bütün uygulamaları ele al.
-- Windhawk arayüzünü kullanma. Modu Windhawk'ta derlemek ve Explorer'ı yeniden başlatmak kullanıcıya aittir.
+- Windhawk arayüzünü kullanma. Modu Windhawk'ta derlemek ve derlemeden sonra Explorer'ı yeniden başlatmak kullanıcıya aittir. Bir işin gerektirdiği diğer Explorer yeniden başlatmalarını, kullanıcıya bırakmadan kendin yap.
 - `tray-order-lock.wh.cpp` dosyasını değiştirdikten sonra kökteki `.clang-format` ile biçimlendir. Bu dosya Windhawk mod reposunun Chromium tabanlı stilidir; include sırası, yorumlar ve string'ler biçimlendirmede korunur. `research/` altındaki eski modları biçimlendirme.
 - Mod kaynağında bir fonksiyonun yerini veya adını değiştirirken testlerin `section(...)` sınırlarını ve stub'larını da güncelle; testler fonksiyonları kaynak metninden keserek alır.
 - Davranış değiştiren her değişiklikte `kPersistentDevelopmentLogBuild` değerini güncelle; yüklenen build'i log başlığından ayırt etmek için kullanılır.
