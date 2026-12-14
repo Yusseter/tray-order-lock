@@ -23,7 +23,7 @@ Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister. Son komut kayn
 
 ## Rules
 
-- Mod davranışını sentetik elle testlerle değil, günlük kullanım ve modun loglarıyla doğrula. Loglar `%LOCALAPPDATA%\TrayOrderLock\Logs` altındadır ve modun **Write diagnostic log files** ayarı açıkken yazılır; aktif log dosyasını `FileShare` `ReadWrite|Delete` ile aç.
+- Mod davranışını sentetik elle testlerle değil, günlük kullanım ve modun loglarıyla doğrula. Loglar `C:\ProgramData\Windhawk\Engine\ModsWritable\mod-storage\local@tray-order-lock\Logs` altındadır (0.4.0'dan önceki loglar `%LOCALAPPDATA%\TrayOrderLock\Logs` altında kaldı) ve modun **Write diagnostic log files** ayarı açıkken yazılır; aktif log dosyasını `FileShare` `ReadWrite|Delete` ile aç.
 - Claude masaüstü uygulamasından çalışan araçların HKCU'ya yazdıkları, uygulamanın özel kayıt defteri kopyasına gider; gerçek kayıt defteri değişmez. Bu kopyadaki `Control Panel\NotifyIconSettings` artık eskimiş durumda. Bu anahtarı araçlardan WMI `StdRegProv` ile oku (HKCU için `hDefKey` `2147483649`). HKCU'ya yazan işleri kullanıcının kendi PowerShell penceresinde çalıştıracağı bir scriptle yap.
 - Bildirilen bir sıra kaymasında yalnızca adı geçen uygulamayı değil, aynı kimlik değişikliği türünü (paket sürümü, `IconGuid`, UID, ikon görseli) yaşayabilecek bütün uygulamaları ele al.
 - Windhawk arayüzünü kullanma. Modu Windhawk'ta derlemek ve derlemeden sonra Explorer'ı yeniden başlatmak kullanıcıya aittir. Bir işin gerektirdiği diğer Explorer yeniden başlatmalarını, kullanıcıya bırakmadan kendin yap.
@@ -34,4 +34,5 @@ Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister. Son komut kayn
 ## Git And Releases
 
 - Bu repoda `main`'e push izni var.
+- Repoda başka geliştirici yok; push edilmiş bir commit'i veya yayımlanmış bir sürümü düzeltmek için geçmişi yeniden yazıp `--force-with-lease` ile, tag'leri `-f` ile push etmek serbest.
 - Üretim sürümleri `vX.Y.Z` etiketini kullanır; `research/` araçlarının etiketleri araç adıyla başlar.
