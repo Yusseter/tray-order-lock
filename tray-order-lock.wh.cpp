@@ -52,9 +52,10 @@ NotificationAreaIconManager2::MoveIcon path and never writes UIOrderList
 directly. New icons can either keep Windows' default position or be placed at
 the end of the overflow area. Ambiguous icons are left untouched.
 
-Diagnostic logs are written to `%LOCALAPPDATA%\TrayOrderLock\Logs`. They
-contain tray executable paths and tooltips, stay on the local computer and are
-pruned to 64 MB.
+The **Write diagnostic log files** setting is off by default. When enabled,
+logs are written to `%LOCALAPPDATA%\TrayOrderLock\Logs`. They contain tray
+executable paths and tooltips, stay on the local computer and are pruned to
+64 MB.
 */
 // ==/WindhawkModReadme==
 
@@ -71,6 +72,10 @@ pruned to 64 MB.
   $options:
     - windowsDefault: Use Windows default position
     - placeAtEnd: Place new icons at the end
+
+- fileLogging: false
+  $name: Write diagnostic log files
+  $description: Writes detailed tray events to %LOCALAPPDATA%\TrayOrderLock\Logs for troubleshooting. The files contain tray executable paths and tooltips.
 */
 // ==/WindhawkModSettings==
 
@@ -94,12 +99,13 @@ pruned to 64 MB.
 namespace {
 
 constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-log-retention";
+    L"0.2.0-dev-order-drift-log-setting";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
 std::wstring g_persistentDevelopmentLogPath;
 bool g_persistentDevelopmentLogInitialized = false;
+std::atomic<bool> g_fileLoggingEnabled = false;
 
 bool EnsurePersistentDevelopmentLogDirectory(
     const std::wstring& path
@@ -313,6 +319,10 @@ void AppendPersistentDevelopmentLog(
     const char* sourceFunction,
     const wchar_t* message
 ) {
+    if (!g_fileLoggingEnabled.load(std::memory_order_acquire)) {
+        return;
+    }
+
     SYSTEMTIME now{};
     GetLocalTime(&now);
 
@@ -345,6 +355,10 @@ void AppendPersistentDevelopmentLog(
         g_persistentDevelopmentLogMutex
     );
 
+    // Re-check under the lock so a concurrent disable cannot reopen the file.
+    if (!g_fileLoggingEnabled.load(std::memory_order_acquire)) {
+        return;
+    }
     InitializePersistentDevelopmentLogLocked();
     WritePersistentDevelopmentLogRawLocked(output);
 }
@@ -407,6 +421,14 @@ void ClosePersistentDevelopmentLog() {
 
     g_persistentDevelopmentLogPath.clear();
     g_persistentDevelopmentLogInitialized = false;
+}
+
+void LoadFileLoggingSetting() {
+    const bool enabled = Wh_GetIntSetting(L"fileLogging") != 0;
+    g_fileLoggingEnabled.store(enabled, std::memory_order_release);
+    if (!enabled) {
+        ClosePersistentDevelopmentLog();
+    }
 }
 
 #define TOR_LOG(message, ...) \
@@ -8255,6 +8277,8 @@ OrderingBehavior GetOrderingBehavior() {
 }
 
 void LoadSettings() {
+    LoadFileLoggingSetting();
+
     PCWSTR orderingSetting =
         Wh_GetStringSetting(
             L"orderingBehavior"
@@ -9501,6 +9525,8 @@ HWND WINAPI CreateWindowExW_Hook(
 
 BOOL Wh_ModInit() {
     g_deferredRetryStopping.store(false, std::memory_order_release);
+    // Read before the first log line so the startup log follows the setting.
+    LoadFileLoggingSetting();
     TOR_LOG(
         L"Tray Order Lock 0.2.0 initializing "
         L"processId=%lu",

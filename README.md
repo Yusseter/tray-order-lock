@@ -99,10 +99,13 @@ Used with Preserve order mode:
 - **Use Windows default position**
 - **Place new icons at the end**
 
+### Write diagnostic log files
+
+Off by default. See [Diagnostic logs](#diagnostic-logs).
+
 ## Diagnostic logs
 
-Each Explorer start creates a log file in `%LOCALAPPDATA%\TrayOrderLock\Logs`.
-The oldest files are deleted when the folder exceeds 64 MB.
+When **Write diagnostic log files** is enabled, each Explorer start creates a log file in `%LOCALAPPDATA%\TrayOrderLock\Logs`. The oldest files are deleted when the folder exceeds 64 MB.
 
 > [!NOTE]
 > The logs contain the executable paths and tooltips of tray icons. They stay on
