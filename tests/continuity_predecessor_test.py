@@ -27,7 +27,7 @@ using DWORD = unsigned long;
 #define TOR_LOG(...) ((void)0)
 ''' + section("std::wstring ToLower(", "bool StartsWithOrdinalIgnoreCase(") + section(
     "bool IsNumericDottedVersionCore(", "bool LooksLikeVersionDirectory("
-) + section("int CompareVersionParts(", "bool ContainsText(") + r'''
+) + section("int CompareVersionParts(", "std::wstring MakeTrayEntrySubkey(") + r'''
 std::wstring targetPath;
 bool guidMode=false;
 std::wstring MakeTrayEntrySubkey(std::uint64_t) { return L"fixture"; }

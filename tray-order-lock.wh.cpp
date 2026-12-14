@@ -2,7 +2,7 @@
 // @id              tray-order-lock
 // @name            Tray Order Lock
 // @description     Preserves Windows 11 notification-area icon ordering while allowing configurable manual reordering.
-// @version         0.3.0
+// @version         0.3.1
 // @author          Yusseter
 // @github          https://github.com/Yusseter
 // @homepage        https://github.com/Yusseter/tray-order-lock
@@ -21,7 +21,7 @@ Controls Windows 11 notification-area icon ordering.
 Features:
 
 - Lock all reordering:
-  preserves the 0.1.0 behavior and blocks tray move requests.
+  blocks tray move requests.
 - Preserve order, allow manual changes:
   allows Windows to perform manual tray moves and learns the resulting
   canonical logical order.
@@ -96,7 +96,7 @@ executable paths and tooltips, stay on the local computer and are pruned to
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.0";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.1";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -469,11 +469,11 @@ TaskbarModel_GetOverflowIcons_t TaskbarModel_GetOverflowIcons_Original =
 TaskbarModel_MoveNotificationAreaIcon_t
     TaskbarModel_MoveNotificationAreaIcon_Original = nullptr;
 
-const GUID* g_notificationAreaIconInterfaceId = nullptr;
+GUID* g_notificationAreaIconInterfaceId = nullptr;
 
-const GUID* g_notificationAreaIconVectorId = nullptr;
+GUID* g_notificationAreaIconVectorId = nullptr;
 
-const GUID* g_taskbarModel5InterfaceId = nullptr;
+GUID* g_taskbarModel5InterfaceId = nullptr;
 
 CreateWindowExW_t CreateWindowExW_Original = nullptr;
 
@@ -815,10 +815,6 @@ std::wstring BuildWindowsAppsGuidContinuityPath(
 
     return path;
 }
-bool ContainsText(const wchar_t* text, const wchar_t* expected) {
-    return text && expected && std::wcsstr(text, expected) != nullptr;
-}
-
 std::wstring MakeTrayEntrySubkey(std::uint64_t identity) {
     return std::wstring(kNotifyIconSettingsPath) + L"\\" +
            std::to_wstring(identity);
@@ -5618,258 +5614,92 @@ int __cdecl TaskbarModel_MoveNotificationAreaIcon_Hook(
     return result;
 }
 
-bool IsNotificationAreaIconConstructorSymbol(const wchar_t* symbol) {
-    return symbol && ContainsText(symbol, L"public: __cdecl ") &&
-           ContainsText(symbol,
-                        L"NotificationAreaIcon2::NotificationAreaIcon2(") &&
-           ContainsText(symbol, L"NotificationAreaIconIdentity &&") &&
-           ContainsText(symbol, L"pair<unsigned __int64") &&
-           ContainsText(symbol, L"HKEY__");
-}
-
-bool IsNotificationAreaIconQueryInterfaceSymbol(const wchar_t* symbol) {
-    return ContainsText(symbol, L"root_implements<") &&
-           ContainsText(symbol, L"NotificationAreaIcon2") &&
-           ContainsText(symbol, L">::query_interface(") &&
-           ContainsText(symbol, L"winrt::guid const &") &&
-           ContainsText(symbol, L"void * *") &&
-           !ContainsText(symbol, L"query_interface_common") &&
-           !ContainsText(symbol, L"query_interface_tearoff");
-}
-
-bool IsNotificationAreaIconIidSymbol(const wchar_t* symbol) {
-    constexpr wchar_t expected[] =
-        L"struct guid::guid const "
-        L"winrt::impl::guid_v<struct "
-        L"winrt::WindowsUdk::UI::Shell::"
-        L"INotificationAreaIcon>";
-
-    return symbol && std::wcscmp(symbol, expected) == 0;
-}
-
-bool IsNotificationAreaIconVectorIidSymbol(const wchar_t* symbol) {
-    constexpr wchar_t expected[] =
-        L"struct guid::guid const "
-        L"winrt::impl::guid_v<struct "
-        L"winrt::Windows::Foundation::Collections::"
-        L"IVector<struct "
-        L"winrt::WindowsUdk::UI::Shell::"
-        L"NotificationAreaIcon> >";
-
-    return symbol && std::wcscmp(symbol, expected) == 0;
-}
-
-bool IsNotificationAreaIconManagerMoveIconSymbol(const wchar_t* symbol) {
-    constexpr wchar_t expected[] =
-        L"public: void __cdecl "
-        L"NotificationAreaIconManager2::MoveIcon("
-        L"struct winrt::WindowsUdk::UI::Shell::"
-        L"NotificationAreaIcon,"
-        L"enum winrt::WindowsUdk::UI::Shell::"
-        L"NotificationAreaIconLocation,"
-        L"unsigned int)";
-
-    return symbol && std::wcscmp(symbol, expected) == 0;
-}
-
 bool ResolveLiveIdentitySymbols(HMODULE taskbarModule) {
     NotificationAreaIcon2_Constructor_Target = nullptr;
-
     NotificationAreaIcon_QueryInterface = nullptr;
-
     g_queryInterfaceUsesDefaultAbi = false;
-
     NotificationAreaIconManager_MoveIcon = nullptr;
-
     g_notificationAreaIconInterfaceId = nullptr;
-
     g_notificationAreaIconVectorId = nullptr;
-
     g_taskbarModel5InterfaceId = nullptr;
 
-    WH_FIND_SYMBOL_OPTIONS options{};
+    NotificationAreaIcon_QueryInterface_t rootQueryInterface = nullptr;
+    NotificationAreaIcon_QueryInterface_t defaultAbiQueryInterface = nullptr;
 
-    options.optionsSize = sizeof(options);
+    // clang-format off
+    WindhawkUtils::SYMBOL_HOOK taskbarDllHooks[] = {
+        {
+            {LR"(public: __cdecl winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2::NotificationAreaIcon2(struct NotificationAreaIconIdentity &&,struct std::pair<unsigned __int64,class wil::shared_any_t<class wil::details::shared_storage<class wil::unique_any_t<class wil::details::unique_storage<struct wil::details::resource_policy<struct HKEY__ *,long (__cdecl*)(struct HKEY__ *),&long __cdecl RegCloseKey(struct HKEY__ *),struct wistd::integral_constant<unsigned __int64,0>,struct HKEY__ *,struct HKEY__ *,0,std::nullptr_t> > > > > > &))"},
+            &NotificationAreaIcon2_Constructor_Target,
+        },
+        {
+            {LR"(private: int __cdecl winrt::impl::root_implements<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon3,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon4,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon5,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon6,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon7>::query_interface(struct winrt::guid const &,void * *))"},
+            &rootQueryInterface,
+            nullptr,
+            true,
+        },
+        {
+            {LR"(public: virtual int __cdecl winrt::impl::produce_base<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon,void>::QueryInterface(struct winrt::guid const &,void * *))"},
+            &defaultAbiQueryInterface,
+            nullptr,
+            true,
+        },
+        {
+            {LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon>)"},
+            &g_notificationAreaIconInterfaceId,
+        },
+        {
+            {LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::Windows::Foundation::Collections::IVector<struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon> >)"},
+            &g_notificationAreaIconVectorId,
+        },
+        {
+            {LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>)"},
+            &g_taskbarModel5InterfaceId,
+            nullptr,
+            true,
+        },
+        {
+            {LR"(public: void __cdecl NotificationAreaIconManager2::MoveIcon(struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon,enum winrt::WindowsUdk::UI::Shell::NotificationAreaIconLocation,unsigned int))"},
+            &NotificationAreaIconManager_MoveIcon,
+        },
+    };
+    // clang-format on
 
-    options.symbolServer = nullptr;
-
-    options.noUndecoratedSymbols = FALSE;
-
-    WH_FIND_SYMBOL symbol{};
-
-    HANDLE search = Wh_FindFirstSymbol(taskbarModule, &options, &symbol);
-
-    if (!search) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOL_ENUMERATION_FAILED "
-            L"lastError=%lu",
-            GetLastError());
+    if (!WindhawkUtils::HookSymbols(taskbarModule, taskbarDllHooks,
+                                    ARRAYSIZE(taskbarDllHooks))) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
 
         return false;
     }
 
-    unsigned int constructorMatches = 0;
-
-    unsigned int queryInterfaceMatches = 0;
-
-    unsigned int defaultAbiQueryMatches = 0;
-    NotificationAreaIcon_QueryInterface_t defaultAbiQuery = nullptr;
-
-    unsigned int iidMatches = 0;
-
-    unsigned int vectorIidMatches = 0;
-
-    unsigned int managerMoveMatches = 0;
-
-    unsigned int icon2SymbolNames = 0;
-    unsigned int queryInterfaceSymbolNames = 0;
-    unsigned int qiCandidateCount = 0;
-
-    do {
-        const bool mentionsIcon2 =
-            ContainsText(symbol.symbol, L"NotificationAreaIcon2");
-
-        const bool mentionsQueryInterface =
-            ContainsText(symbol.symbol, L"query_interface") ||
-            ContainsText(symbol.symbol, L"QueryInterface");
-
-        if (mentionsIcon2) {
-            icon2SymbolNames++;
-        }
-
-        if (mentionsQueryInterface) {
-            queryInterfaceSymbolNames++;
-        }
-
-        if (mentionsIcon2 && mentionsQueryInterface) {
-            qiCandidateCount++;
-
-            if (qiCandidateCount <= 24) {
-                TOR_LOG(
-                    L"TRAY_ORDER_LOCK_QI_SYMBOL_CANDIDATE "
-                    L"index=%u address=%p name=\"%s\"",
-                    qiCandidateCount, symbol.address, symbol.symbol);
-            }
-        }
-
-        if (IsNotificationAreaIconConstructorSymbol(symbol.symbol)) {
-            constructorMatches++;
-
-            if (!NotificationAreaIcon2_Constructor_Target) {
-                NotificationAreaIcon2_Constructor_Target =
-                    reinterpret_cast<NotificationAreaIcon2_Constructor_t>(
-                        symbol.address);
-            }
-        }
-
-        if (IsNotificationAreaIconQueryInterfaceSymbol(symbol.symbol)) {
-            queryInterfaceMatches++;
-
-            if (!NotificationAreaIcon_QueryInterface) {
-                NotificationAreaIcon_QueryInterface =
-                    reinterpret_cast<NotificationAreaIcon_QueryInterface_t>(
-                        symbol.address);
-            }
-        }
-
-        if (symbol.symbol &&
-            std::wcscmp(
-                symbol.symbol,
-                LR"(public: virtual int __cdecl winrt::impl::produce_base<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon,void>::QueryInterface(struct winrt::guid const &,void * *))") ==
-                0) {
-            defaultAbiQueryMatches++;
-
-            if (!defaultAbiQuery) {
-                defaultAbiQuery =
-                    reinterpret_cast<NotificationAreaIcon_QueryInterface_t>(
-                        symbol.address);
-            }
-        }
-
-        if (IsNotificationAreaIconIidSymbol(symbol.symbol)) {
-            iidMatches++;
-
-            if (!g_notificationAreaIconInterfaceId) {
-                g_notificationAreaIconInterfaceId =
-                    reinterpret_cast<const GUID*>(symbol.address);
-            }
-        }
-
-        if (IsNotificationAreaIconVectorIidSymbol(symbol.symbol)) {
-            vectorIidMatches++;
-
-            if (!g_notificationAreaIconVectorId) {
-                g_notificationAreaIconVectorId =
-                    reinterpret_cast<const GUID*>(symbol.address);
-            }
-        }
-
-        if (symbol.symbol &&
-            std::wcscmp(
-                symbol.symbol,
-                LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>)") ==
-                0) {
-            g_taskbarModel5InterfaceId =
-                reinterpret_cast<const GUID*>(symbol.address);
-        }
-
-        if (IsNotificationAreaIconManagerMoveIconSymbol(symbol.symbol)) {
-            managerMoveMatches++;
-
-            if (!NotificationAreaIconManager_MoveIcon) {
-                NotificationAreaIconManager_MoveIcon =
-                    reinterpret_cast<NotificationAreaIconManager_MoveIcon_t>(
-                        symbol.address);
-            }
-        }
-    } while (Wh_FindNextSymbol(search, &symbol));
-
-    Wh_FindCloseSymbol(search);
-
-    TOR_LOG(
-        L"TRAY_ORDER_LOCK_SYMBOL_SCAN "
-        L"icon2Names=%u queryInterfaceNames=%u "
-        L"qiCandidates=%u",
-        icon2SymbolNames, queryInterfaceSymbolNames, qiCandidateCount);
-
-    if (!NotificationAreaIcon_QueryInterface && defaultAbiQueryMatches == 1) {
-        NotificationAreaIcon_QueryInterface = defaultAbiQuery;
+    // Older taskbar builds expose the root implementation's QueryInterface;
+    // newer builds only expose the default interface's.
+    if (rootQueryInterface) {
+        NotificationAreaIcon_QueryInterface = rootQueryInterface;
+    } else if (defaultAbiQueryInterface) {
+        NotificationAreaIcon_QueryInterface = defaultAbiQueryInterface;
         g_queryInterfaceUsesDefaultAbi = true;
     }
 
     TOR_LOG(
-        L"TRAY_ORDER_LOCK_QI_SOURCE "
-        L"rootMatches=%u defaultAbiMatches=%u selected=%s",
-        queryInterfaceMatches, defaultAbiQueryMatches,
-        g_queryInterfaceUsesDefaultAbi
-            ? L"default-interface-abi"
-            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
-                                                   : L"unavailable"));
-
-    TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS "
-        L"constructorMatches=%u "
-        L"queryInterfaceMatches=%u "
-        L"iidMatches=%u "
-        L"vectorIidMatches=%u "
-        L"managerMoveMatches=%u "
         L"constructor=%p "
         L"queryInterface=%p "
+        L"queryInterfaceSource=%s "
         L"interfaceId=%p "
         L"vectorInterfaceId=%p "
         L"scheduledRetryInterfaceId=%p "
         L"managerMove=%p",
-        constructorMatches, queryInterfaceMatches, iidMatches, vectorIidMatches,
-        managerMoveMatches, NotificationAreaIcon2_Constructor_Target,
-        NotificationAreaIcon_QueryInterface, g_notificationAreaIconInterfaceId,
-        g_notificationAreaIconVectorId, g_taskbarModel5InterfaceId,
-        NotificationAreaIconManager_MoveIcon);
+        NotificationAreaIcon2_Constructor_Target,
+        NotificationAreaIcon_QueryInterface,
+        g_queryInterfaceUsesDefaultAbi
+            ? L"default-interface-abi"
+            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
+                                                   : L"unavailable"),
+        g_notificationAreaIconInterfaceId, g_notificationAreaIconVectorId,
+        g_taskbarModel5InterfaceId, NotificationAreaIconManager_MoveIcon);
 
-    if (constructorMatches != 1 || managerMoveMatches != 1 ||
-        !NotificationAreaIcon2_Constructor_Target ||
-        !NotificationAreaIcon_QueryInterface ||
-        !NotificationAreaIconManager_MoveIcon ||
-        !g_notificationAreaIconInterfaceId || !g_notificationAreaIconVectorId) {
+    if (!NotificationAreaIcon_QueryInterface) {
         TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
 
         return false;
@@ -5914,7 +5744,7 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
         return false;
     }
 
-    WindhawkUtils::SYMBOL_HOOK symbolHooks[] = {
+    WindhawkUtils::SYMBOL_HOOK taskbarDllHooks[] = {
         {
             {LR"(private: void __cdecl NotificationAreaIconManager2::AddIconToVisibleCollection(struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2 *))"},
             &NotificationAreaIconManager_AddVisible_Original,
@@ -5932,8 +5762,8 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
         },
     };
 
-    if (!WindhawkUtils::HookSymbols(taskbarModule, symbolHooks,
-                                    ARRAYSIZE(symbolHooks))) {
+    if (!WindhawkUtils::HookSymbols(taskbarModule, taskbarDllHooks,
+                                    ARRAYSIZE(taskbarDllHooks))) {
         TOR_LOG(L"TRAY_ORDER_LOCK_TASKBAR_HOOK_REGISTRATION_FAILED");
 
         return false;

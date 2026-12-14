@@ -42,7 +42,7 @@ std::size_t Wh_GetStringValue(const wchar_t* key,wchar_t* buffer,std::size_t cha
     buffer[it->second.size()]=0; return it->second.size();
 }
 ''' + section("struct LogicalSnapshotEntry {", "struct LiveIdentityMapping {") + section(
-    "std::wstring ToLower(", "bool ContainsText("
+    "std::wstring ToLower(", "std::wstring MakeTrayEntrySubkey("
 ) + r'''
 std::wstring MakeTrayEntrySubkey(std::uint64_t identity) { return std::to_wstring(identity); }
 bool QueryIconGuid(const std::wstring& key, std::wstring* guid) {
