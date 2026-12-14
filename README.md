@@ -5,16 +5,15 @@ still allowing user-controlled reordering.
 
 ## Status
 
-Tray Order Lock 0.2.0 is the current standalone release.
+Tray Order Lock 0.3.0 is the current standalone release.
 
-Long-term real-world use exposed order drift in
+Long-term real-world use of 0.2.0 exposed order drift in
 **Preserve order, allow manual changes** mode. The causes were identity changes
 that Windows records for the same icon: application updates, package
 re-registration, changed icon artwork and applications that register a new UID
-on every launch. The `main` branch contains the unreleased fixes.
+on every launch. Version 0.3.0 contains the fixes.
 
-The mod is not yet published in Windhawk's official mod catalog. Official
-submission is paused until these fixes are validated in daily use.
+The mod is not yet published in Windhawk's official mod catalog.
 
 ## Features
 
@@ -66,8 +65,8 @@ icon when a safe relation can be determined.
 - 64-bit Explorer
 - Windhawk
 
-Development and runtime validation for version 0.2.0 was performed on Windows 11
-25H2, build 26200.8973.
+Runtime validation for version 0.3.0 was performed on Windows 11 26H2, build
+26300.10253.
 
 The mod relies on internal Windows taskbar symbols and interfaces, which can
 change in later Windows builds.
@@ -124,6 +123,9 @@ Version 0.2.0 runtime testing confirmed:
 - The final Lock all reordering regression still blocks move requests.
 - Explorer remained stable during the final validated tests.
 
+The order-drift fixes in version 0.3.0 were used daily for a week with
+diagnostic logging enabled; the logs showed no order drift.
+
 See [`docs/research.md`](docs/research.md) for the investigation and technical
 validation history.
 
@@ -135,6 +137,8 @@ README.md
 AGENTS.md
 LICENSE
 docs/
+├── releases/
+│   └── vX.Y.Z.md
 └── research.md
 research/
 ├── analyzers/

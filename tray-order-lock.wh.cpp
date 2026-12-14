@@ -2,7 +2,7 @@
 // @id              tray-order-lock
 // @name            Tray Order Lock
 // @description     Preserves Windows 11 notification-area icon ordering while allowing configurable manual reordering.
-// @version         0.2.0
+// @version         0.3.0
 // @author          Yusseter
 // @github          https://github.com/Yusseter
 // @homepage        https://github.com/Yusseter/tray-order-lock
@@ -18,9 +18,7 @@
 
 Controls Windows 11 notification-area icon ordering.
 
-Version 0.2.0 adds persistent manual ordering and automatic restoration of known tray icons.
-
-Version 0.2.0 functionality:
+Features:
 
 - Lock all reordering:
   preserves the 0.1.0 behavior and blocks tray move requests.
@@ -98,8 +96,7 @@ executable paths and tooltips, stay on the local computer and are pruned to
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] =
-    L"0.2.0-dev-order-drift-log-setting";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.0";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -6154,9 +6151,9 @@ BOOL Wh_ModInit() {
     // Read before the first log line so the startup log follows the setting.
     LoadFileLoggingSetting();
     TOR_LOG(
-        L"Tray Order Lock 0.2.0 initializing "
+        L"Tray Order Lock %s initializing "
         L"processId=%lu",
-        GetCurrentProcessId());
+        kPersistentDevelopmentLogBuild, GetCurrentProcessId());
 
     g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
