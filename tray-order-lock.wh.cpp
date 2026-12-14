@@ -2,7 +2,7 @@
 // @id              tray-order-lock
 // @name            Tray Order Lock
 // @description     Preserves Windows 11 notification-area icon ordering while allowing configurable manual reordering.
-// @version         0.3.2
+// @version         0.4.0
 // @author          Yusseter
 // @github          https://github.com/Yusseter
 // @homepage        https://github.com/Yusseter/tray-order-lock
@@ -93,7 +93,7 @@ together with the mod.
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.2";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.4.0";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
