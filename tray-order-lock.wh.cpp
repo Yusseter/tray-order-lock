@@ -16,44 +16,38 @@
 /*
 # Tray Order Lock
 
-Controls Windows 11 notification-area icon ordering.
+Keeps the order of the icons in the Windows 11 notification area overflow,
+the icons shown under the **Show hidden icons** arrow.
 
-Features:
+## Modes
 
-- Lock all reordering:
-  blocks tray move requests.
-- Preserve order, allow manual changes:
-  allows Windows to perform manual tray moves and learns the resulting
-  canonical logical order.
-- Canonical logical order is persisted in Windhawk local storage and survives
-  complete Explorer process restarts.
-- Live NotificationAreaIcon2 objects are mapped to the 64-bit
-  NotifyIconSettings/UIOrderList identity used by Windows.
-- Manual moves use the live ABI-to-Windows-identity mapping whenever available.
-- A conservative UIOrderList before/after comparison remains as a fallback for
-  icons which were constructed before the live mapping hook was installed.
+- **Lock all reordering** blocks every icon move, including your own drags.
+  Icons that an app or Windows recreates in another place are not moved back.
+- **Preserve order, allow manual changes** lets you rearrange the icons and
+  remembers the result. When an app, Windows or Explorer recreates a known icon
+  in another place, the mod moves it back. An icon keeps its place when an app
+  update or relaunch changes its identity, as long as the old and new icon can
+  be matched without doubt.
 
-Logical identity currently uses:
+## Getting started with Preserve mode
 
-- IconGuid when available.
-- Otherwise, version-normalized executable path plus UID.
+1. Select **Preserve order, allow manual changes** and restart Explorer. Icons
+   that existed before the mod was loaded are not tracked until then.
+2. Drag one icon in the overflow area. The mod learns the order from it.
+3. Restart Explorer once more. Restores are active from then on.
 
-Ambiguous or unsupported logical identities are not learned automatically.
+Each Windows user has their own learned order. **New icon placement** decides
+whether new icons stay where Windows puts them or move to the end.
 
-When an application update or relaunch gives the same icon a new identity
-(a new package version, IconGuid or UID), the icon keeps its learned position
-if the old and new identities can be matched without ambiguity.
+The mod moves icons through Windows' own move function and never edits the
+tray order in the registry directly.
 
-In Preserve order mode, returning known icons are restored automatically when
-their live canonical relation is violated. Restoration uses Windows' own
-NotificationAreaIconManager2::MoveIcon path and never writes UIOrderList
-directly. New icons can either keep Windows' default position or be placed at
-the end of the overflow area. Ambiguous icons are left untouched.
+## Diagnostic logs
 
-The **Write diagnostic log files** setting is off by default. When enabled,
-logs are written to `%LOCALAPPDATA%\TrayOrderLock\Logs`. They contain tray
-executable paths and tooltips, stay on the local computer and are pruned to
-64 MB.
+**Write diagnostic log files** writes detailed tray events to the `Logs`
+folder in the mod's Windhawk storage folder. The files contain the executable
+paths and tooltips of tray icons and are pruned to 64 MB. Windhawk removes them
+together with the mod.
 */
 // ==/WindhawkModReadme==
 
@@ -61,19 +55,21 @@ executable paths and tooltips, stay on the local computer and are pruned to
 /*
 - orderingBehavior: lockAll
   $name: Ordering behavior
+  $description: Lock blocks all icon moves. Preserve lets you rearrange the icons and moves known icons back when apps or Windows recreate them; it starts restoring after an Explorer restart and one manual move.
   $options:
     - lockAll: Lock all reordering
     - preserveManual: Preserve order, allow manual changes
 
 - newIconBehavior: windowsDefault
   $name: New icon placement
+  $description: Used only in Preserve mode.
   $options:
     - windowsDefault: Use Windows default position
     - placeAtEnd: Place new icons at the end
 
 - fileLogging: false
   $name: Write diagnostic log files
-  $description: Writes detailed tray events to %LOCALAPPDATA%\TrayOrderLock\Logs for troubleshooting. The files contain tray executable paths and tooltips.
+  $description: Writes detailed tray events to the Logs folder in the mod's storage folder for troubleshooting. The files contain tray executable paths and tooltips.
 */
 // ==/WindhawkModSettings==
 

@@ -25,6 +25,7 @@ Preserves the original 0.1.0 behavior.
 
 - Blocks notification-area icon move requests.
 - Prevents manual tray reordering while the mode is active.
+- Does not move icons back when an application or Windows recreates them in another place.
 - Does not directly modify `UIOrderList`.
 
 ### Preserve order, allow manual changes
@@ -33,7 +34,7 @@ Allows the user to rearrange tray icons while protecting the resulting order
 from later application, Windows or Explorer-driven recreation.
 
 - Learns successful manual tray moves.
-- Stores a canonical logical order in Windhawk local storage.
+- Stores a canonical logical order in Windhawk local storage, separately for each Windows user.
 - Restores known icons to their canonical relative position when necessary.
 - Preserves the canonical order across complete Explorer process restarts.
 - Uses Windows' own notification-area move path for restoration.
@@ -47,6 +48,11 @@ Logical icon identity uses:
 When an update or relaunch gives the same icon a new identity, the icon keeps
 its learned position if the old and new identities can be matched without
 ambiguity. Ambiguous or unsupported identities are deliberately left untouched.
+
+Restoring starts in two steps:
+
+1. After the mode is selected, restart Explorer. Icons created before the mod was loaded are not tracked until then.
+2. Drag one icon in the overflow area, then restart Explorer once more. The first manual move gives the mod a trusted order, and restores are active from the next Explorer start.
 
 ## New icon handling
 
@@ -84,6 +90,9 @@ Until the mod is submitted to the official Windhawk catalog:
 7. Enable the mod.
 8. Choose the desired ordering behavior in Settings.
 
+> [!NOTE]
+> Windhawk keeps the data of a local mod and a catalog mod separately. When the mod is installed from the official catalog, it starts with a new learned order.
+
 ## Settings
 
 ### Ordering behavior
@@ -104,7 +113,7 @@ Off by default. See [Diagnostic logs](#diagnostic-logs).
 
 ## Diagnostic logs
 
-When **Write diagnostic log files** is enabled, each Explorer start creates a log file in `%LOCALAPPDATA%\TrayOrderLock\Logs`. The oldest files are deleted when the folder exceeds 64 MB.
+When **Write diagnostic log files** is enabled, each Explorer start creates a log file in the `Logs` folder of the mod's Windhawk storage folder, for example `C:\ProgramData\Windhawk\Engine\ModsWritable\mod-storage\local@tray-order-lock\Logs` for a local mod. The oldest files are deleted when the folder exceeds 64 MB, and Windhawk removes the folder together with the mod.
 
 > [!NOTE]
 > The logs contain the executable paths and tooltips of tray icons. They stay on
