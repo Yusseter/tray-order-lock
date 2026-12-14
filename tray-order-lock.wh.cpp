@@ -2,7 +2,7 @@
 // @id              tray-order-lock
 // @name            Tray Order Lock
 // @description     Preserves Windows 11 notification-area icon ordering while allowing configurable manual reordering.
-// @version         0.3.1
+// @version         0.3.2
 // @author          Yusseter
 // @github          https://github.com/Yusseter
 // @homepage        https://github.com/Yusseter/tray-order-lock
@@ -96,7 +96,7 @@ executable paths and tooltips, stay on the local computer and are pruned to
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.1";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.3.2";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -447,8 +447,7 @@ using TaskbarModel_MoveNotificationAreaIcon_t =
 
 using CreateWindowExW_t = decltype(&CreateWindowExW);
 
-NotificationAreaIcon2_Constructor_t NotificationAreaIcon2_Constructor_Target =
-    nullptr;
+bool g_taskbarSymbolsRequested = false;
 
 NotificationAreaIcon2_Constructor_t NotificationAreaIcon2_Constructor_Original =
     nullptr;
@@ -5625,8 +5624,37 @@ int __cdecl TaskbarModel_MoveNotificationAreaIcon_Hook(
     return result;
 }
 
-bool ResolveLiveIdentitySymbols(HMODULE taskbarModule) {
-    NotificationAreaIcon2_Constructor_Target = nullptr;
+void LogTaskbarModuleInformation(HMODULE module) {
+    wchar_t modulePath[32768]{};
+
+    const DWORD length =
+        GetModuleFileNameW(module, modulePath, ARRAYSIZE(modulePath));
+
+    if (length == 0 || length >= ARRAYSIZE(modulePath)) {
+        TOR_LOG(
+            L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
+            L"address=%p "
+            L"path=\"<unavailable>\"",
+            module);
+
+        return;
+    }
+
+    TOR_LOG(
+        L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
+        L"address=%p "
+        L"path=\"%s\"",
+        module, modulePath);
+}
+
+bool HookTaskbarSymbols(HMODULE taskbarModule) {
+    // A second HookSymbols call would queue the same hooks again.
+    if (g_taskbarSymbolsRequested) {
+        return false;
+    }
+
+    g_taskbarSymbolsRequested = true;
+
     NotificationAreaIcon_QueryInterface = nullptr;
     g_queryInterfaceUsesDefaultAbi = false;
     NotificationAreaIconManager_MoveIcon = nullptr;
@@ -5641,7 +5669,8 @@ bool ResolveLiveIdentitySymbols(HMODULE taskbarModule) {
     WindhawkUtils::SYMBOL_HOOK taskbarDllHooks[] = {
         {
             {LR"(public: __cdecl winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2::NotificationAreaIcon2(struct NotificationAreaIconIdentity &&,struct std::pair<unsigned __int64,class wil::shared_any_t<class wil::details::shared_storage<class wil::unique_any_t<class wil::details::unique_storage<struct wil::details::resource_policy<struct HKEY__ *,long (__cdecl*)(struct HKEY__ *),&long __cdecl RegCloseKey(struct HKEY__ *),struct wistd::integral_constant<unsigned __int64,0>,struct HKEY__ *,struct HKEY__ *,0,std::nullptr_t> > > > > > &))"},
-            &NotificationAreaIcon2_Constructor_Target,
+            &NotificationAreaIcon2_Constructor_Original,
+            NotificationAreaIcon2_Constructor_Hook,
         },
         {
             {LR"(private: int __cdecl winrt::impl::root_implements<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon3,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon4,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon5,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon6,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon7>::query_interface(struct winrt::guid const &,void * *))"},
@@ -5673,89 +5702,6 @@ bool ResolveLiveIdentitySymbols(HMODULE taskbarModule) {
             {LR"(public: void __cdecl NotificationAreaIconManager2::MoveIcon(struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon,enum winrt::WindowsUdk::UI::Shell::NotificationAreaIconLocation,unsigned int))"},
             &NotificationAreaIconManager_MoveIcon,
         },
-    };
-    // clang-format on
-
-    if (!WindhawkUtils::HookSymbols(taskbarModule, taskbarDllHooks,
-                                    ARRAYSIZE(taskbarDllHooks))) {
-        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
-
-        return false;
-    }
-
-    // Older taskbar builds expose the root implementation's QueryInterface;
-    // newer builds only expose the default interface's.
-    if (rootQueryInterface) {
-        NotificationAreaIcon_QueryInterface = rootQueryInterface;
-    } else if (defaultAbiQueryInterface) {
-        NotificationAreaIcon_QueryInterface = defaultAbiQueryInterface;
-        g_queryInterfaceUsesDefaultAbi = true;
-    }
-
-    TOR_LOG(
-        L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS "
-        L"constructor=%p "
-        L"queryInterface=%p "
-        L"queryInterfaceSource=%s "
-        L"interfaceId=%p "
-        L"vectorInterfaceId=%p "
-        L"scheduledRetryInterfaceId=%p "
-        L"managerMove=%p",
-        NotificationAreaIcon2_Constructor_Target,
-        NotificationAreaIcon_QueryInterface,
-        g_queryInterfaceUsesDefaultAbi
-            ? L"default-interface-abi"
-            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
-                                                   : L"unavailable"),
-        g_notificationAreaIconInterfaceId, g_notificationAreaIconVectorId,
-        g_taskbarModel5InterfaceId, NotificationAreaIconManager_MoveIcon);
-
-    if (!NotificationAreaIcon_QueryInterface) {
-        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
-
-        return false;
-    }
-
-    return true;
-}
-void LogTaskbarModuleInformation(HMODULE module) {
-    wchar_t modulePath[32768]{};
-
-    const DWORD length =
-        GetModuleFileNameW(module, modulePath, ARRAYSIZE(modulePath));
-
-    if (length == 0 || length >= ARRAYSIZE(modulePath)) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
-            L"address=%p "
-            L"path=\"<unavailable>\"",
-            module);
-
-        return;
-    }
-
-    TOR_LOG(
-        L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
-        L"address=%p "
-        L"path=\"%s\"",
-        module, modulePath);
-}
-
-bool HookTaskbarSymbols(HMODULE taskbarModule) {
-    if (!ResolveLiveIdentitySymbols(taskbarModule)) {
-        return false;
-    }
-
-    if (!WindhawkUtils::SetFunctionHook(
-            NotificationAreaIcon2_Constructor_Target,
-            NotificationAreaIcon2_Constructor_Hook,
-            &NotificationAreaIcon2_Constructor_Original)) {
-        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTOR_HOOK_FAILED");
-
-        return false;
-    }
-
-    WindhawkUtils::SYMBOL_HOOK taskbarDllHooks[] = {
         {
             {LR"(private: void __cdecl NotificationAreaIconManager2::AddIconToVisibleCollection(struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2 *))"},
             &NotificationAreaIconManager_AddVisible_Original,
@@ -5772,6 +5718,7 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
             TaskbarModel_MoveNotificationAreaIcon_Hook,
         },
     };
+    // clang-format on
 
     if (!WindhawkUtils::HookSymbols(taskbarModule, taskbarDllHooks,
                                     ARRAYSIZE(taskbarDllHooks))) {
@@ -5780,13 +5727,38 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
         return false;
     }
 
-    LogTaskbarModuleInformation(taskbarModule);
+    // Older taskbar builds expose the root implementation's QueryInterface;
+    // newer builds only expose the default interface's.
+    if (rootQueryInterface) {
+        NotificationAreaIcon_QueryInterface = rootQueryInterface;
+    } else if (defaultAbiQueryInterface) {
+        NotificationAreaIcon_QueryInterface = defaultAbiQueryInterface;
+        g_queryInterfaceUsesDefaultAbi = true;
+    }
 
     TOR_LOG(
-        L"TRAY_ORDER_LOCK_LIVE_IDENTITY_HOOK_REGISTERED "
-        L"constructor=%p "
-        L"automaticRestore=1",
-        NotificationAreaIcon2_Constructor_Target);
+        L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS "
+        L"queryInterface=%p "
+        L"queryInterfaceSource=%s "
+        L"interfaceId=%p "
+        L"vectorInterfaceId=%p "
+        L"scheduledRetryInterfaceId=%p "
+        L"managerMove=%p",
+        NotificationAreaIcon_QueryInterface,
+        g_queryInterfaceUsesDefaultAbi
+            ? L"default-interface-abi"
+            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
+                                                   : L"unavailable"),
+        g_notificationAreaIconInterfaceId, g_notificationAreaIconVectorId,
+        g_taskbarModel5InterfaceId, NotificationAreaIconManager_MoveIcon);
+
+    // Without QueryInterface no icon is mapped, so restores stay inactive while
+    // the move hooks keep working.
+    if (!NotificationAreaIcon_QueryInterface) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
+    }
+
+    LogTaskbarModuleInformation(taskbarModule);
 
     return true;
 }
