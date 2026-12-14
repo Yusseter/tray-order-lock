@@ -1,4 +1,5 @@
-"""Migrate pre-0.4.0 storage into per-user values that portable Windhawk can hold.
+"""Migrate pre-0.4.0 storage into per-user values that portable Windhawk can hold,
+and keep the stored order within the portable value limit.
 
 The fake storage rejects line breaks in values and `=` in value names, as the
 INI file of portable Windhawk does. Pass `--dump <file>` with a JSON object of
@@ -82,7 +83,18 @@ BOOL Wh_SetIntValue(const wchar_t* name, int value) {
 std::vector<std::wstring> g_canonicalOrder;
 ''' + section("// Windhawk storage is shared by every user", "// Keep package identity evidence") + section(
     "std::wstring VolatileUidPath(", "std::wstring HexBytes("
-) + section("std::wstring SerializeCanonicalOrderLocked(", "unsigned int MergeLiveKeysLocked(") + r'''
+) + section("std::wstring SerializeCanonicalOrder(", "std::vector<std::wstring> CollectRegistryLogicalKeys(") + r'''
+struct UIOrderSnapshot {};
+struct LogicalSnapshotEntry { std::wstring key; };
+std::vector<std::wstring> registryKeys, trayKeys;
+UIOrderSnapshot CaptureUIOrderSnapshot() { return {}; }
+std::vector<LogicalSnapshotEntry> BuildLogicalSnapshot(const UIOrderSnapshot&) {
+    std::vector<LogicalSnapshotEntry> entries;
+    for (const auto& key : trayKeys) entries.push_back({key});
+    return entries;
+}
+std::vector<std::wstring> CollectRegistryLogicalKeys() { return registryKeys; }
+''' + section("bool PersistCanonicalOrderLocked(", "unsigned int MergeLiveKeysLocked(") + r'''
 bool check(bool ok, const char* name) { if (!ok) std::cerr << "FAIL: " << name << '\n'; return ok; }
 std::vector<std::wstring> order(const std::wstring& prefix) {
     std::vector<std::wstring> result;
@@ -147,8 +159,32 @@ int main() {
     MigrateLegacyStorageLocked();
     if (!check(order(first).empty() && intStorage.count(kLegacyStorageClaimedValueName) == 0,
                "a legacy order flattened by portable storage is not claimed")) return 1;
+    storage.clear();
+    g_canonicalOrder.clear();
+    for (int i = 0; i < 600; ++i) g_canonicalOrder.push_back(L"uid:" + std::to_wstring(i) + L"|path:" + std::wstring(80, L'x'));
+    trayKeys = {g_canonicalOrder[0], g_canonicalOrder[599]};
+    registryKeys = {g_canonicalOrder[1], g_canonicalOrder[2]};
+    const auto kept = g_canonicalOrder;
+    if (!check(PersistCanonicalOrderLocked(), "an oversized order is trimmed and stored")) return 1;
+    const auto stored = order(first);
+    if (!check(stored == g_canonicalOrder && ReadStorageString(StorageName(kCanonicalOrderValueName)).size() <= kMaximumStorageValueChars,
+               "the trimmed order fits the portable value limit")) return 1;
+    for (const auto& key : {kept[0], kept[1], kept[2], kept[599]}) {
+        if (!check(std::find(stored.begin(), stored.end(), key) != stored.end(),
+                   "tray and registry keys are kept before other keys")) return 1;
+    }
+    if (!check(std::find(stored.begin(), stored.end(), kept[3]) == stored.end() &&
+               std::find(stored.begin(), stored.end(), kept[598]) != stored.end(),
+               "earlier keys without a registry entry go first")) return 1;
+    g_canonicalOrder = kept;
+    trayKeys.assign(kept.begin() + 3, kept.end());
+    if (!check(!PersistCanonicalOrderLocked() && g_canonicalOrder == kept,
+               "a failed write leaves the order untouched")) return 1;
+    if (!check(!WriteStorageString(L"long", std::wstring(kMaximumStorageValueChars + 1, L'a')) &&
+               WriteStorageString(L"long", std::wstring(kMaximumStorageValueChars, L'a')),
+               "values above the portable limit are not stored")) return 1;
     std::cout << "PASS: legacy storage migration (" << legacyOrder.size() << " keys, " << packages
-              << " package records, " << volatileUids << " volatile UID records)\n";
+              << " package records, " << volatileUids << " volatile UID records) and order trimming\n";
     return 0;
 }
 '''
