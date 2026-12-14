@@ -113,7 +113,7 @@ Off by default. See [Diagnostic logs](#diagnostic-logs).
 
 ## Diagnostic logs
 
-When **Write diagnostic log files** is enabled, each Explorer start creates a log file in the `Logs` folder of the mod's Windhawk storage folder, for example `C:\ProgramData\Windhawk\Engine\ModsWritable\mod-storage\local@tray-order-lock\Logs` for a local mod. The oldest files are deleted when the folder exceeds 64 MB, and Windhawk removes the folder together with the mod.
+When **Write diagnostic log files** is enabled, each Explorer start creates a log file in the `Logs` folder of the mod's Windhawk storage folder, for example `C:\ProgramData\Windhawk\Engine\ModsWritable\mod-storage\local@tray-order-lock\Logs` for a local mod. The oldest files are deleted when the folder exceeds 64 MB, and Windhawk removes the folder together with the mod. In a regular Windhawk install, the folder is shared by all Windows users of the PC.
 
 > [!NOTE]
 > The logs contain the executable paths and tooltips of tray icons. They stay on

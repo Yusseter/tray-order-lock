@@ -47,7 +47,8 @@ tray order in the registry directly.
 **Write diagnostic log files** writes detailed tray events to the `Logs`
 folder in the mod's Windhawk storage folder. The files contain the executable
 paths and tooltips of tray icons and are pruned to 64 MB. Windhawk removes them
-together with the mod.
+together with the mod. In a regular Windhawk install, the folder is shared by
+all Windows users of the PC.
 */
 // ==/WindhawkModReadme==
 
