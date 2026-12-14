@@ -3464,19 +3464,13 @@ bool IsSameComObject(void* left, void* right) {
 
     IUnknown* rightUnknown = nullptr;
 
-    static const GUID kIUnknownGuid = {
-        0x00000000,
-        0x0000,
-        0x0000,
-        {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
-
     const HRESULT leftResult =
         reinterpret_cast<IUnknown*>(left)->QueryInterface(
-            kIUnknownGuid, reinterpret_cast<void**>(&leftUnknown));
+            __uuidof(IUnknown), reinterpret_cast<void**>(&leftUnknown));
 
     const HRESULT rightResult =
         reinterpret_cast<IUnknown*>(right)->QueryInterface(
-            kIUnknownGuid, reinterpret_cast<void**>(&rightUnknown));
+            __uuidof(IUnknown), reinterpret_cast<void**>(&rightUnknown));
 
     const bool same = SUCCEEDED(leftResult) && SUCCEEDED(rightResult) &&
                       leftUnknown && rightUnknown &&
@@ -5596,25 +5590,17 @@ OrderingBehavior GetOrderingBehavior() {
 void LoadSettings() {
     LoadFileLoggingSetting();
 
-    PCWSTR orderingSetting = Wh_GetStringSetting(L"orderingBehavior");
+    const OrderingBehavior behavior =
+        _wcsicmp(WindhawkUtils::StringSetting::make(L"orderingBehavior"),
+                 L"preserveManual") == 0
+            ? OrderingBehavior::PreserveManual
+            : OrderingBehavior::LockAll;
 
-    OrderingBehavior behavior = OrderingBehavior::LockAll;
-
-    if (orderingSetting && _wcsicmp(orderingSetting, L"preserveManual") == 0) {
-        behavior = OrderingBehavior::PreserveManual;
-    }
-
-    Wh_FreeStringSetting(orderingSetting);
-
-    PCWSTR newIconSetting = Wh_GetStringSetting(L"newIconBehavior");
-
-    NewIconBehavior newIconBehavior = NewIconBehavior::WindowsDefault;
-
-    if (newIconSetting && _wcsicmp(newIconSetting, L"placeAtEnd") == 0) {
-        newIconBehavior = NewIconBehavior::PlaceAtEnd;
-    }
-
-    Wh_FreeStringSetting(newIconSetting);
+    const NewIconBehavior newIconBehavior =
+        _wcsicmp(WindhawkUtils::StringSetting::make(L"newIconBehavior"),
+                 L"placeAtEnd") == 0
+            ? NewIconBehavior::PlaceAtEnd
+            : NewIconBehavior::WindowsDefault;
 
     g_orderingBehavior.store(static_cast<int>(behavior),
                              std::memory_order_release);
@@ -5955,35 +5941,22 @@ void LogReady() {
 
     const std::size_t liveMappings = GetLiveMappingSize();
 
-    if (GetOrderingBehavior() == OrderingBehavior::PreserveManual) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_READY "
-            L"processId=%lu "
-            L"taskbarHooksInitialized=%d "
-            L"orderingBehavior=preserveManual "
-            L"canonicalEntries=%llu "
-            L"canonicalLoadedFromStorage=%d "
-            L"liveMappings=%llu",
-            GetCurrentProcessId(),
-            g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0,
-            static_cast<unsigned long long>(canonicalEntries),
-            loadedFromStorage ? 1 : 0,
-            static_cast<unsigned long long>(liveMappings));
-    } else {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_READY "
-            L"processId=%lu "
-            L"taskbarHooksInitialized=%d "
-            L"orderingBehavior=lockAll "
-            L"canonicalEntries=%llu "
-            L"canonicalLoadedFromStorage=%d "
-            L"liveMappings=%llu",
-            GetCurrentProcessId(),
-            g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0,
-            static_cast<unsigned long long>(canonicalEntries),
-            loadedFromStorage ? 1 : 0,
-            static_cast<unsigned long long>(liveMappings));
-    }
+    TOR_LOG(
+        L"TRAY_ORDER_LOCK_READY "
+        L"processId=%lu "
+        L"taskbarHooksInitialized=%d "
+        L"orderingBehavior=%s "
+        L"canonicalEntries=%llu "
+        L"canonicalLoadedFromStorage=%d "
+        L"liveMappings=%llu",
+        GetCurrentProcessId(),
+        g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0,
+        GetOrderingBehavior() == OrderingBehavior::PreserveManual
+            ? L"preserveManual"
+            : L"lockAll",
+        static_cast<unsigned long long>(canonicalEntries),
+        loadedFromStorage ? 1 : 0,
+        static_cast<unsigned long long>(liveMappings));
 }
 
 bool TryInitializeTaskbarHooks(bool applyImmediately) {
