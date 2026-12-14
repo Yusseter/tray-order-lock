@@ -9,6 +9,10 @@
 *.py text eol=lf
 *.ps1 text eol=lf
 *.yml text eol=lf
+.clang-format text eol=lf
 .editorconfig text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
+
+# Release notes
+docs/releases/** -text

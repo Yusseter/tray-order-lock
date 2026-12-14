@@ -21,3 +21,9 @@ indent_size = 2
 [*.{cpp,py}]
 indent_style = space
 indent_size = 4
+
+# Release notes
+[docs/releases/**]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = false
