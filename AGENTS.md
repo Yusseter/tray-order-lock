@@ -16,15 +16,17 @@ Windows 11 bildirim alanı (tray) taşma bölümündeki ikon sırasını koruyan
 pwsh scripts/run-tests.ps1
 & 'C:\Program Files\Windhawk\Compiler\bin\clang++.exe' '@C:\Program Files\Windhawk\Compiler\compile_flags.txt' -fsyntax-only tray-order-lock.wh.cpp
 npx --yes markdownlint-cli2 "**/*.md"
+& (Get-ChildItem "$env:USERPROFILE\.vscode\extensions\ms-vscode.cpptools-*\LLVM\bin\clang-format.exe" | Select-Object -Last 1) -i tray-order-lock.wh.cpp
 ```
 
-Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister.
+Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister. Son komut kaynağı VS Code C/C++ eklentisindeki clang-format ile biçimlendirir.
 
 ## Rules
 
 - Mod davranışını sentetik elle testlerle değil, günlük kullanım ve modun loglarıyla doğrula. Loglar `%LOCALAPPDATA%\TrayOrderLock\Logs` altındadır ve modun **Write diagnostic log files** ayarı açıkken yazılır; aktif log dosyasını `FileShare` `ReadWrite|Delete` ile aç.
 - Bildirilen bir sıra kaymasında yalnızca adı geçen uygulamayı değil, aynı kimlik değişikliği türünü (paket sürümü, `IconGuid`, UID, ikon görseli) yaşayabilecek bütün uygulamaları ele al.
 - Windhawk arayüzünü kullanma. Modu Windhawk'ta derlemek ve Explorer'ı yeniden başlatmak kullanıcıya aittir.
+- `tray-order-lock.wh.cpp` dosyasını değiştirdikten sonra kökteki `.clang-format` ile biçimlendir. Bu dosya Windhawk mod reposunun Chromium tabanlı stilidir; include sırası, yorumlar ve string'ler biçimlendirmede korunur. `research/` altındaki eski modları biçimlendirme.
 - Mod kaynağında bir fonksiyonun yerini veya adını değiştirirken testlerin `section(...)` sınırlarını ve stub'larını da güncelle; testler fonksiyonları kaynak metninden keserek alır.
 - Davranış değiştiren her değişiklikte `kPersistentDevelopmentLogBuild` değerini güncelle; yüklenen build'i log başlığından ayırt etmek için kullanılır.
 

@@ -1,0 +1,6 @@
+BasedOnStyle: Chromium
+IndentWidth: 4
+CommentPragmas: ^[ \t]+@[a-zA-Z]+
+SortIncludes: Never
+ReflowComments: false
+BreakStringLiterals: false

@@ -106,8 +106,8 @@ void ReconcileKnownLiveOverflowOrder(void*,unsigned long long){}
 void NotificationAreaIconManager_AddVisible_Original(void*,void*){++visibleAdds;}
 std::atomic<unsigned long long> g_visibleAddCount{0},g_restoreSuppressedTaskbarMoveCount{0};
 ''' + section("void RetryDeferredLiveContinuity(", retry_end) + timer + section(
-    "void __cdecl\nNotificationAreaIconManager_AddVisible_Hook(",
-    "int __cdecl\nTaskbarModel_GetOverflowIcons_Hook("
+    "void __cdecl NotificationAreaIconManager_AddVisible_Hook(",
+    "int __cdecl TaskbarModel_GetOverflowIcons_Hook("
 ) + r'''
 bool check(bool ok,const char* name){if(!ok)std::cerr<<"FAIL: "<<name<<'\n';return ok;}
 void tick(){auto timer=queuedTimer;if(installed&&timer)installed(window,WM_TIMER,timer,0,0);}

@@ -107,15 +107,11 @@ std::wstring g_persistentDevelopmentLogPath;
 bool g_persistentDevelopmentLogInitialized = false;
 std::atomic<bool> g_fileLoggingEnabled = false;
 
-bool EnsurePersistentDevelopmentLogDirectory(
-    const std::wstring& path
-) {
-    const DWORD attributes =
-        GetFileAttributesW(path.c_str());
+bool EnsurePersistentDevelopmentLogDirectory(const std::wstring& path) {
+    const DWORD attributes = GetFileAttributesW(path.c_str());
 
     if (attributes != INVALID_FILE_ATTRIBUTES) {
-        return
-            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
     }
 
     if (CreateDirectoryW(path.c_str(), nullptr)) {
@@ -131,8 +127,8 @@ constexpr unsigned long long kPersistentDevelopmentLogBudgetBytes = 64ull << 20;
 void PrunePersistentDevelopmentLogs(const std::wstring& directory) {
     std::vector<std::pair<std::wstring, unsigned long long>> logs;
     WIN32_FIND_DATAW data{};
-    const HANDLE find = FindFirstFileW(
-        (directory + L"\\tray-order-lock-*.log").c_str(), &data);
+    const HANDLE find =
+        FindFirstFileW((directory + L"\\tray-order-lock-*.log").c_str(), &data);
     if (find == INVALID_HANDLE_VALUE) {
         return;
     }
@@ -140,7 +136,8 @@ void PrunePersistentDevelopmentLogs(const std::wstring& directory) {
     do {
         if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
             const unsigned long long size =
-                (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+                (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) |
+                data.nFileSizeLow;
             logs.emplace_back(data.cFileName, size);
             total += size;
         }
@@ -158,27 +155,16 @@ void PrunePersistentDevelopmentLogs(const std::wstring& directory) {
     }
 }
 
-void WritePersistentDevelopmentLogRawLocked(
-    const std::wstring& text
-) {
-    if (
-        g_persistentDevelopmentLogFile ==
-            INVALID_HANDLE_VALUE
-    ) {
+void WritePersistentDevelopmentLogRawLocked(const std::wstring& text) {
+    if (g_persistentDevelopmentLogFile == INVALID_HANDLE_VALUE) {
         return;
     }
 
     DWORD written = 0;
 
-    WriteFile(
-        g_persistentDevelopmentLogFile,
-        text.data(),
-        static_cast<DWORD>(
-            text.size() * sizeof(wchar_t)
-        ),
-        &written,
-        nullptr
-    );
+    WriteFile(g_persistentDevelopmentLogFile, text.data(),
+              static_cast<DWORD>(text.size() * sizeof(wchar_t)), &written,
+              nullptr);
 }
 
 void InitializePersistentDevelopmentLogLocked() {
@@ -190,12 +176,8 @@ void InitializePersistentDevelopmentLogLocked() {
 
     wchar_t localAppData[32768]{};
 
-    const DWORD length =
-        GetEnvironmentVariableW(
-            L"LOCALAPPDATA",
-            localAppData,
-            ARRAYSIZE(localAppData)
-        );
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData,
+                                                 ARRAYSIZE(localAppData));
 
     if (!length || length >= ARRAYSIZE(localAppData)) {
         return;
@@ -208,8 +190,7 @@ void InitializePersistentDevelopmentLogLocked() {
         return;
     }
 
-    std::wstring logDirectory =
-        rootDirectory + L"\\Logs";
+    std::wstring logDirectory = rootDirectory + L"\\Logs";
 
     if (!EnsurePersistentDevelopmentLogDirectory(logDirectory)) {
         return;
@@ -221,104 +202,58 @@ void InitializePersistentDevelopmentLogLocked() {
 
     wchar_t fileName[256]{};
 
-    _snwprintf_s(
-        fileName,
-        ARRAYSIZE(fileName),
-        _TRUNCATE,
-        L"\\tray-order-lock-%04u%02u%02u-%02u%02u%02u-%03u-pid%lu.log",
-        now.wYear,
-        now.wMonth,
-        now.wDay,
-        now.wHour,
-        now.wMinute,
-        now.wSecond,
-        now.wMilliseconds,
-        GetCurrentProcessId()
-    );
+    _snwprintf_s(fileName, ARRAYSIZE(fileName), _TRUNCATE,
+                 L"\\tray-order-lock-%04u%02u%02u-%02u%02u%02u-%03u-pid%lu.log",
+                 now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                 now.wSecond, now.wMilliseconds, GetCurrentProcessId());
 
-    g_persistentDevelopmentLogPath =
-        logDirectory + fileName;
+    g_persistentDevelopmentLogPath = logDirectory + fileName;
 
     g_persistentDevelopmentLogFile =
-        CreateFileW(
-            g_persistentDevelopmentLogPath.c_str(),
-            FILE_APPEND_DATA,
-            FILE_SHARE_READ |
-                FILE_SHARE_WRITE |
-                FILE_SHARE_DELETE,
-            nullptr,
-            OPEN_ALWAYS,
-            FILE_ATTRIBUTE_NORMAL,
-            nullptr
-        );
+        CreateFileW(g_persistentDevelopmentLogPath.c_str(), FILE_APPEND_DATA,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
-    if (
-        g_persistentDevelopmentLogFile ==
-            INVALID_HANDLE_VALUE
-    ) {
+    if (g_persistentDevelopmentLogFile == INVALID_HANDLE_VALUE) {
         g_persistentDevelopmentLogPath.clear();
         return;
     }
 
     LARGE_INTEGER size{};
 
-    if (
-        GetFileSizeEx(
-            g_persistentDevelopmentLogFile,
-            &size
-        ) &&
-        size.QuadPart == 0
-    ) {
+    if (GetFileSizeEx(g_persistentDevelopmentLogFile, &size) &&
+        size.QuadPart == 0) {
         const wchar_t bom = 0xFEFF;
         DWORD written = 0;
 
-        WriteFile(
-            g_persistentDevelopmentLogFile,
-            &bom,
-            sizeof(bom),
-            &written,
-            nullptr
-        );
+        WriteFile(g_persistentDevelopmentLogFile, &bom, sizeof(bom), &written,
+                  nullptr);
     }
 
     wchar_t header[4096]{};
 
-    _snwprintf_s(
-        header,
-        ARRAYSIZE(header),
-        _TRUNCATE,
-        L"# Tray Order Lock persistent development log\r\n"
-        L"# build=%s\r\n"
-        L"# started=%04u-%02u-%02u %02u:%02u:%02u.%03u\r\n"
-        L"# processId=%lu\r\n"
-        L"# path=%s\r\n",
-        kPersistentDevelopmentLogBuild,
-        now.wYear,
-        now.wMonth,
-        now.wDay,
-        now.wHour,
-        now.wMinute,
-        now.wSecond,
-        now.wMilliseconds,
-        GetCurrentProcessId(),
-        g_persistentDevelopmentLogPath.c_str()
-    );
+    _snwprintf_s(header, ARRAYSIZE(header), _TRUNCATE,
+                 L"# Tray Order Lock persistent development log\r\n"
+                 L"# build=%s\r\n"
+                 L"# started=%04u-%02u-%02u %02u:%02u:%02u.%03u\r\n"
+                 L"# processId=%lu\r\n"
+                 L"# path=%s\r\n",
+                 kPersistentDevelopmentLogBuild, now.wYear, now.wMonth,
+                 now.wDay, now.wHour, now.wMinute, now.wSecond,
+                 now.wMilliseconds, GetCurrentProcessId(),
+                 g_persistentDevelopmentLogPath.c_str());
 
     WritePersistentDevelopmentLogRawLocked(header);
 
     Wh_Log(
         L"TRAY_ORDER_LOCK_PERSISTENT_LOG_READY "
         L"build=%s path=\"%s\"",
-        kPersistentDevelopmentLogBuild,
-        g_persistentDevelopmentLogPath.c_str()
-    );
+        kPersistentDevelopmentLogBuild, g_persistentDevelopmentLogPath.c_str());
 }
 
-void AppendPersistentDevelopmentLog(
-    int sourceLine,
-    const char* sourceFunction,
-    const wchar_t* message
-) {
+void AppendPersistentDevelopmentLog(int sourceLine,
+                                    const char* sourceFunction,
+                                    const wchar_t* message) {
     if (!g_fileLoggingEnabled.load(std::memory_order_acquire)) {
         return;
     }
@@ -328,32 +263,18 @@ void AppendPersistentDevelopmentLog(
 
     wchar_t prefix[512]{};
 
-    _snwprintf_s(
-        prefix,
-        ARRAYSIZE(prefix),
-        _TRUNCATE,
-        L"%04u-%02u-%02u %02u:%02u:%02u.%03u "
-        L"pid=%lu tid=%lu source=%d:%S | ",
-        now.wYear,
-        now.wMonth,
-        now.wDay,
-        now.wHour,
-        now.wMinute,
-        now.wSecond,
-        now.wMilliseconds,
-        GetCurrentProcessId(),
-        GetCurrentThreadId(),
-        sourceLine,
-        sourceFunction
-    );
+    _snwprintf_s(prefix, ARRAYSIZE(prefix), _TRUNCATE,
+                 L"%04u-%02u-%02u %02u:%02u:%02u.%03u "
+                 L"pid=%lu tid=%lu source=%d:%S | ",
+                 now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                 now.wSecond, now.wMilliseconds, GetCurrentProcessId(),
+                 GetCurrentThreadId(), sourceLine, sourceFunction);
 
     std::wstring output = prefix;
     output += message;
     output += L"\r\n";
 
-    std::lock_guard<std::mutex> lock(
-        g_persistentDevelopmentLogMutex
-    );
+    std::lock_guard<std::mutex> lock(g_persistentDevelopmentLogMutex);
 
     // Re-check under the lock so a concurrent disable cannot reopen the file.
     if (!g_fileLoggingEnabled.load(std::memory_order_acquire)) {
@@ -363,60 +284,33 @@ void AppendPersistentDevelopmentLog(
     WritePersistentDevelopmentLogRawLocked(output);
 }
 
-void PersistentWhLog(
-    int sourceLine,
-    const char* sourceFunction,
-    const wchar_t* format,
-    ...
-) {
+void PersistentWhLog(int sourceLine,
+                     const char* sourceFunction,
+                     const wchar_t* format,
+                     ...) {
     wchar_t message[32768]{};
 
     va_list args;
     va_start(args, format);
 
-    _vsnwprintf_s(
-        message,
-        ARRAYSIZE(message),
-        _TRUNCATE,
-        format,
-        args
-    );
+    _vsnwprintf_s(message, ARRAYSIZE(message), _TRUNCATE, format, args);
 
     va_end(args);
 
-    AppendPersistentDevelopmentLog(
-        sourceLine,
-        sourceFunction,
-        message
-    );
+    AppendPersistentDevelopmentLog(sourceLine, sourceFunction, message);
 
-    Wh_Log(
-        L"[source=%d:%S] %s",
-        sourceLine,
-        sourceFunction,
-        message
-    );
+    Wh_Log(L"[source=%d:%S] %s", sourceLine, sourceFunction, message);
 }
 
 void ClosePersistentDevelopmentLog() {
-    std::lock_guard<std::mutex> lock(
-        g_persistentDevelopmentLogMutex
-    );
+    std::lock_guard<std::mutex> lock(g_persistentDevelopmentLogMutex);
 
-    if (
-        g_persistentDevelopmentLogFile !=
-            INVALID_HANDLE_VALUE
-    ) {
-        FlushFileBuffers(
-            g_persistentDevelopmentLogFile
-        );
+    if (g_persistentDevelopmentLogFile != INVALID_HANDLE_VALUE) {
+        FlushFileBuffers(g_persistentDevelopmentLogFile);
 
-        CloseHandle(
-            g_persistentDevelopmentLogFile
-        );
+        CloseHandle(g_persistentDevelopmentLogFile);
 
-        g_persistentDevelopmentLogFile =
-            INVALID_HANDLE_VALUE;
+        g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
     }
 
     g_persistentDevelopmentLogPath.clear();
@@ -431,39 +325,28 @@ void LoadFileLoggingSetting() {
     }
 }
 
-#define TOR_LOG(message, ...) \
-    do { \
-        PersistentWhLog( \
-            __LINE__, \
-            __FUNCTION__, \
-            message, \
-            ##__VA_ARGS__ \
-        ); \
+#define TOR_LOG(message, ...)                                            \
+    do {                                                                 \
+        PersistentWhLog(__LINE__, __FUNCTION__, message, ##__VA_ARGS__); \
     } while (0)
 
 constexpr wchar_t kNotifyIconSettingsPath[] =
     L"Control Panel\\NotifyIconSettings";
 
-constexpr wchar_t kUIOrderListValueName[] =
-    L"UIOrderList";
+constexpr wchar_t kUIOrderListValueName[] = L"UIOrderList";
 
-constexpr wchar_t kCanonicalOrderValueName[] =
-    L"CanonicalOrderV200";
+constexpr wchar_t kCanonicalOrderValueName[] = L"CanonicalOrderV200";
 
 constexpr wchar_t kLiveBaselineTrustedValueName[] =
     L"CanonicalLiveBaselineTrustedV1";
 
-constexpr wchar_t kLiveBaselineSizeValueName[] =
-    L"CanonicalLiveBaselineSizeV1";
+constexpr wchar_t kLiveBaselineSizeValueName[] = L"CanonicalLiveBaselineSizeV1";
 
-constexpr wchar_t kCanonicalStorageHeader[] =
-    L"TRAY_ORDER_LOCK_V200";
+constexpr wchar_t kCanonicalStorageHeader[] = L"TRAY_ORDER_LOCK_V200";
 
-constexpr std::size_t kMaximumStoredOrderChars =
-    262144;
+constexpr std::size_t kMaximumStoredOrderChars = 262144;
 
-constexpr int kOverflowLocation =
-    1;
+constexpr int kOverflowLocation = 1;
 
 enum class OrderingBehavior {
     LockAll = 0,
@@ -533,188 +416,127 @@ struct LiveOverflowSnapshot {
 };
 
 using NotificationAreaIcon2_Constructor_t =
-    void(__cdecl*)(
-        void* pThis,
-        void* identityRvalueReference,
-        void* settingsPairReference
-    );
+    void(__cdecl*)(void* pThis,
+                   void* identityRvalueReference,
+                   void* settingsPairReference);
 
-using NotificationAreaIcon_QueryInterface_t =
-    int(__cdecl*)(
-        void* iconImplementation,
-        const GUID& interfaceId,
-        void** result
-    );
+using NotificationAreaIcon_QueryInterface_t = int(
+    __cdecl*)(void* iconImplementation, const GUID& interfaceId, void** result);
 
 using NotificationAreaIconManager_AddVisible_t =
-    void(__cdecl*)(
-        void* pThis,
-        void* iconImplementation
-    );
+    void(__cdecl*)(void* pThis, void* iconImplementation);
 
 using NotificationAreaIconManager_MoveIcon_t =
-    void(__cdecl*)(
-        void* pThis,
-        void* notificationAreaIconValue,
-        int location,
-        unsigned int index
-    );
+    void(__cdecl*)(void* pThis,
+                   void* notificationAreaIconValue,
+                   int location,
+                   unsigned int index);
 
-using TaskbarModel_GetOverflowIcons_t =
-    int(__cdecl*)(
-        void* pThis,
-        void** result
-    );
+using TaskbarModel_GetOverflowIcons_t = int(__cdecl*)(void* pThis,
+                                                      void** result);
 
-using Vector_GetAt_t =
-    HRESULT(STDMETHODCALLTYPE*)(
-        void* pThis,
-        unsigned int index,
-        void** value
-    );
+using Vector_GetAt_t = HRESULT(STDMETHODCALLTYPE*)(void* pThis,
+                                                   unsigned int index,
+                                                   void** value);
 
-using Vector_GetSize_t =
-    HRESULT(STDMETHODCALLTYPE*)(
-        void* pThis,
-        unsigned int* size
-    );
+using Vector_GetSize_t = HRESULT(STDMETHODCALLTYPE*)(void* pThis,
+                                                     unsigned int* size);
 
 using TaskbarModel_MoveNotificationAreaIcon_t =
-    int(__cdecl*)(
-        void* pThis,
-        void* notificationAreaIconAbi,
-        int location,
-        unsigned int index
-    );
+    int(__cdecl*)(void* pThis,
+                  void* notificationAreaIconAbi,
+                  int location,
+                  unsigned int index);
 
-using CreateWindowExW_t =
-    decltype(&CreateWindowExW);
+using CreateWindowExW_t = decltype(&CreateWindowExW);
 
-NotificationAreaIcon2_Constructor_t
-    NotificationAreaIcon2_Constructor_Target =
-        nullptr;
+NotificationAreaIcon2_Constructor_t NotificationAreaIcon2_Constructor_Target =
+    nullptr;
 
-NotificationAreaIcon2_Constructor_t
-    NotificationAreaIcon2_Constructor_Original =
-        nullptr;
+NotificationAreaIcon2_Constructor_t NotificationAreaIcon2_Constructor_Original =
+    nullptr;
 
-NotificationAreaIcon_QueryInterface_t
-    NotificationAreaIcon_QueryInterface =
-        nullptr;
+NotificationAreaIcon_QueryInterface_t NotificationAreaIcon_QueryInterface =
+    nullptr;
 bool g_queryInterfaceUsesDefaultAbi = false;
 
 NotificationAreaIconManager_AddVisible_t
-    NotificationAreaIconManager_AddVisible_Original =
-        nullptr;
+    NotificationAreaIconManager_AddVisible_Original = nullptr;
 
-NotificationAreaIconManager_MoveIcon_t
-    NotificationAreaIconManager_MoveIcon =
-        nullptr;
+NotificationAreaIconManager_MoveIcon_t NotificationAreaIconManager_MoveIcon =
+    nullptr;
 
-TaskbarModel_GetOverflowIcons_t
-    TaskbarModel_GetOverflowIcons_Original =
-        nullptr;
+TaskbarModel_GetOverflowIcons_t TaskbarModel_GetOverflowIcons_Original =
+    nullptr;
 
 TaskbarModel_MoveNotificationAreaIcon_t
-    TaskbarModel_MoveNotificationAreaIcon_Original =
-        nullptr;
+    TaskbarModel_MoveNotificationAreaIcon_Original = nullptr;
 
-const GUID* g_notificationAreaIconInterfaceId =
-    nullptr;
+const GUID* g_notificationAreaIconInterfaceId = nullptr;
 
-const GUID* g_notificationAreaIconVectorId =
-    nullptr;
+const GUID* g_notificationAreaIconVectorId = nullptr;
 
 const GUID* g_taskbarModel5InterfaceId = nullptr;
 
-CreateWindowExW_t
-    CreateWindowExW_Original =
-        nullptr;
+CreateWindowExW_t CreateWindowExW_Original = nullptr;
 
-std::atomic<void*> g_taskbarModel6 =
-    nullptr;
+std::atomic<void*> g_taskbarModel6 = nullptr;
 std::mutex g_taskbarModelMutex;
 std::atomic<DWORD> g_taskbarModelThreadId = 0;
 
-std::atomic<bool> g_taskbarHooksInitializing =
-    false;
+std::atomic<bool> g_taskbarHooksInitializing = false;
 
-std::atomic<bool> g_taskbarHooksInitialized =
-    false;
+std::atomic<bool> g_taskbarHooksInitialized = false;
 
 std::atomic<int> g_orderingBehavior =
-    static_cast<int>(
-        OrderingBehavior::LockAll
-    );
+    static_cast<int>(OrderingBehavior::LockAll);
 
 std::atomic<int> g_newIconBehavior =
-    static_cast<int>(
-        NewIconBehavior::WindowsDefault
-    );
+    static_cast<int>(NewIconBehavior::WindowsDefault);
 
-std::atomic<unsigned long long> g_blockedMoveCount =
-    0;
+std::atomic<unsigned long long> g_blockedMoveCount = 0;
 
-std::atomic<unsigned long long> g_allowedMoveCount =
-    0;
+std::atomic<unsigned long long> g_allowedMoveCount = 0;
 
-std::atomic<unsigned long long> g_learnedMoveCount =
-    0;
+std::atomic<unsigned long long> g_learnedMoveCount = 0;
 
-std::atomic<unsigned long long> g_skippedLearningCount =
-    0;
+std::atomic<unsigned long long> g_skippedLearningCount = 0;
 
-std::atomic<unsigned long long> g_liveConstructorCount =
-    0;
+std::atomic<unsigned long long> g_liveConstructorCount = 0;
 
-std::atomic<unsigned long long> g_liveMappingCount =
-    0;
+std::atomic<unsigned long long> g_liveMappingCount = 0;
 
-std::atomic<unsigned long long> g_liveMappedMoveCount =
-    0;
+std::atomic<unsigned long long> g_liveMappedMoveCount = 0;
 
-std::atomic<unsigned long long> g_registryFallbackMoveCount =
-    0;
+std::atomic<unsigned long long> g_registryFallbackMoveCount = 0;
 
-std::atomic<unsigned long long> g_visibleAddCount =
-    0;
+std::atomic<unsigned long long> g_visibleAddCount = 0;
 
-std::atomic<unsigned long long> g_overflowGetterCount =
-    0;
+std::atomic<unsigned long long> g_overflowGetterCount = 0;
 
-std::atomic<unsigned long long> g_restoreObservationCount =
-    0;
+std::atomic<unsigned long long> g_restoreObservationCount = 0;
 
-std::atomic<unsigned long long> g_restoreKnownCandidateCount =
-    0;
+std::atomic<unsigned long long> g_restoreKnownCandidateCount = 0;
 
-std::atomic<unsigned long long> g_restoreNewIconCount =
-    0;
+std::atomic<unsigned long long> g_restoreNewIconCount = 0;
 
-std::atomic<unsigned long long> g_restoreSkipCount =
-    0;
+std::atomic<unsigned long long> g_restoreSkipCount = 0;
 
-std::atomic<unsigned long long> g_restoreMoveAttemptCount =
-    0;
+std::atomic<unsigned long long> g_restoreMoveAttemptCount = 0;
 
-std::atomic<unsigned long long> g_restoreMoveObservedCount =
-    0;
+std::atomic<unsigned long long> g_restoreMoveObservedCount = 0;
 
-std::atomic<unsigned long long> g_restoreMoveVerifiedCount =
-    0;
+std::atomic<unsigned long long> g_restoreMoveVerifiedCount = 0;
 
-std::atomic<unsigned long long> g_internalForwardedMoveCount =
-    0;
+std::atomic<unsigned long long> g_internalForwardedMoveCount = 0;
 
-std::atomic<unsigned long long> g_restoreSuppressedTaskbarMoveCount =
-    0;
+std::atomic<unsigned long long> g_restoreSuppressedTaskbarMoveCount = 0;
 
 std::mutex g_canonicalMutex;
 
 std::vector<std::wstring> g_canonicalOrder;
 
-bool g_canonicalLoadedFromStorage =
-    false;
+bool g_canonicalLoadedFromStorage = false;
 
 std::atomic<bool> g_liveBaselineTrusted = false;
 std::atomic<unsigned int> g_liveBaselineSize = 0;
@@ -734,75 +556,36 @@ std::atomic<HWND> g_deferredRetryWindow = nullptr;
 UINT_PTR g_deferredRetryTimer = 0;
 unsigned int g_deferredRetryAttempts = 0;
 constexpr unsigned int kDeferredRetryMaxAttempts = 64;
-const UINT kDeferredRetryStopMessage = RegisterWindowMessageW(
-    L"Windhawk_TrayOrderLock_StopDeferredRetry");
+const UINT kDeferredRetryStopMessage =
+    RegisterWindowMessageW(L"Windhawk_TrayOrderLock_StopDeferredRetry");
 
-thread_local unsigned int g_internalMoveDepth =
-    0;
+thread_local unsigned int g_internalMoveDepth = 0;
 
-thread_local unsigned int g_taskbarMoveDepth =
-    0;
+thread_local unsigned int g_taskbarMoveDepth = 0;
 
-std::wstring ToLower(
-    std::wstring value
-) {
-    std::transform(
-        value.begin(),
-        value.end(),
-        value.begin(),
-        [](
-            wchar_t character
-        ) {
-            return
-                static_cast<wchar_t>(
-                    std::towlower(
-                        character
-                    )
-                );
-        }
-    );
+std::wstring ToLower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](wchar_t character) {
+                       return static_cast<wchar_t>(std::towlower(character));
+                   });
 
     return value;
 }
 
-std::wstring NormalizeSlashes(
-    std::wstring path
-) {
-    std::replace(
-        path.begin(),
-        path.end(),
-        L'/',
-        L'\\'
-    );
+std::wstring NormalizeSlashes(std::wstring path) {
+    std::replace(path.begin(), path.end(), L'/', L'\\');
 
     return path;
 }
 
-bool StartsWithOrdinalIgnoreCase(
-    const std::wstring& value,
-    const std::wstring& prefix
-) {
-    if (
-        value.size() <
-        prefix.size()
-    ) {
+bool StartsWithOrdinalIgnoreCase(const std::wstring& value,
+                                 const std::wstring& prefix) {
+    if (value.size() < prefix.size()) {
         return false;
     }
 
-    for (
-        std::size_t index = 0;
-        index <
-            prefix.size();
-        index++
-    ) {
-        if (
-            std::towlower(
-                value[index]
-            ) !=
-            std::towlower(
-                prefix[index]
-            )
-        ) {
+    for (std::size_t index = 0; index < prefix.size(); index++) {
+        if (std::towlower(value[index]) != std::towlower(prefix[index])) {
             return false;
         }
     }
@@ -810,43 +593,24 @@ bool StartsWithOrdinalIgnoreCase(
     return true;
 }
 
-bool IsNumericDottedVersionCore(
-    const std::wstring& value
-) {
-    if (
-        value.empty()
-    ) {
+bool IsNumericDottedVersionCore(const std::wstring& value) {
+    if (value.empty()) {
         return false;
     }
 
-    bool digitSeen =
-        false;
+    bool digitSeen = false;
 
-    bool dotSeen =
-        false;
+    bool dotSeen = false;
 
-    for (
-        wchar_t character :
-        value
-    ) {
-        if (
-            character >=
-                L'0' &&
-            character <=
-                L'9'
-        ) {
-            digitSeen =
-                true;
+    for (wchar_t character : value) {
+        if (character >= L'0' && character <= L'9') {
+            digitSeen = true;
 
             continue;
         }
 
-        if (
-            character ==
-            L'.'
-        ) {
-            dotSeen =
-                true;
+        if (character == L'.') {
+            dotSeen = true;
 
             continue;
         }
@@ -854,170 +618,78 @@ bool IsNumericDottedVersionCore(
         return false;
     }
 
-    return
-        digitSeen &&
-        dotSeen;
+    return digitSeen && dotSeen;
 }
 
-bool LooksLikeVersionDirectory(
-    std::wstring candidate
-) {
-    candidate =
-        ToLower(
-            candidate
-        );
+bool LooksLikeVersionDirectory(std::wstring candidate) {
+    candidate = ToLower(candidate);
 
-    if (
-        StartsWithOrdinalIgnoreCase(
-            candidate,
-            L"app-"
-        )
-    ) {
-        candidate.erase(
-            0,
-            4
-        );
-    } else if (
-        StartsWithOrdinalIgnoreCase(
-            candidate,
-            L"version-"
-        )
-    ) {
-        candidate.erase(
-            0,
-            8
-        );
-    } else if (
-        candidate.size() >=
-            2 &&
-        candidate[0] ==
-            L'v' &&
-        candidate[1] >=
-            L'0' &&
-        candidate[1] <=
-            L'9'
-    ) {
-        candidate.erase(
-            0,
-            1
-        );
+    if (StartsWithOrdinalIgnoreCase(candidate, L"app-")) {
+        candidate.erase(0, 4);
+    } else if (StartsWithOrdinalIgnoreCase(candidate, L"version-")) {
+        candidate.erase(0, 8);
+    } else if (candidate.size() >= 2 && candidate[0] == L'v' &&
+               candidate[1] >= L'0' && candidate[1] <= L'9') {
+        candidate.erase(0, 1);
     }
 
-    return
-        IsNumericDottedVersionCore(
-            candidate
-        );
+    return IsNumericDottedVersionCore(candidate);
 }
 
-std::wstring BuildVersionNormalizedPath(
-    const std::wstring& executablePath
-) {
-    const std::wstring path =
-        ToLower(
-            NormalizeSlashes(
-                executablePath
-            )
-        );
+std::wstring BuildVersionNormalizedPath(const std::wstring& executablePath) {
+    const std::wstring path = ToLower(NormalizeSlashes(executablePath));
 
-    if (
-        path.empty()
-    ) {
+    if (path.empty()) {
         return path;
     }
 
     std::wstring result;
 
-    std::size_t segmentStart =
-        0;
+    std::size_t segmentStart = 0;
 
-    bool firstSegment =
-        true;
+    bool firstSegment = true;
 
-    while (
-        segmentStart <=
-        path.size()
-    ) {
-        const std::size_t separator =
-            path.find(
-                L'\\',
-                segmentStart
-            );
+    while (segmentStart <= path.size()) {
+        const std::size_t separator = path.find(L'\\', segmentStart);
 
         const std::size_t segmentEnd =
-            separator ==
-                    std::wstring::npos
-                ? path.size()
-                : separator;
+            separator == std::wstring::npos ? path.size() : separator;
 
         const std::wstring segment =
-            path.substr(
-                segmentStart,
-                segmentEnd -
-                    segmentStart
-            );
+            path.substr(segmentStart, segmentEnd - segmentStart);
 
-        if (
-            !firstSegment
-        ) {
-            result +=
-                L'\\';
+        if (!firstSegment) {
+            result += L'\\';
         }
 
-        const bool isLastSegment =
-            separator ==
-            std::wstring::npos;
+        const bool isLastSegment = separator == std::wstring::npos;
 
-        if (
-            !isLastSegment &&
-            LooksLikeVersionDirectory(
-                segment
-            )
-        ) {
-            result +=
-                L"<version>";
+        if (!isLastSegment && LooksLikeVersionDirectory(segment)) {
+            result += L"<version>";
         } else {
-            result +=
-                segment;
+            result += segment;
         }
 
-        firstSegment =
-            false;
+        firstSegment = false;
 
-        if (
-            separator ==
-            std::wstring::npos
-        ) {
+        if (separator == std::wstring::npos) {
             break;
         }
 
-        segmentStart =
-            separator +
-            1;
+        segmentStart = separator + 1;
     }
 
     return result;
 }
 
-int CompareVersionParts(
-    const std::vector<unsigned int>& left,
-    const std::vector<unsigned int>& right
-) {
-    const std::size_t count =
-        std::max(
-            left.size(),
-            right.size()
-        );
+int CompareVersionParts(const std::vector<unsigned int>& left,
+                        const std::vector<unsigned int>& right) {
+    const std::size_t count = std::max(left.size(), right.size());
 
     for (std::size_t index = 0; index < count; index++) {
-        const unsigned int leftPart =
-            index < left.size()
-                ? left[index]
-                : 0;
+        const unsigned int leftPart = index < left.size() ? left[index] : 0;
 
-        const unsigned int rightPart =
-            index < right.size()
-                ? right[index]
-                : 0;
+        const unsigned int rightPart = index < right.size() ? right[index] : 0;
 
         if (leftPart < rightPart) {
             return -1;
@@ -1031,10 +703,8 @@ int CompareVersionParts(
     return 0;
 }
 
-bool ParseNumericDottedVersion(
-    const std::wstring& value,
-    std::vector<unsigned int>* parts
-) {
+bool ParseNumericDottedVersion(const std::wstring& value,
+                               std::vector<unsigned int>* parts) {
     if (!parts || !IsNumericDottedVersionCore(value)) {
         return false;
     }
@@ -1047,10 +717,7 @@ bool ParseNumericDottedVersion(
     for (wchar_t character : value) {
         if (character >= L'0' && character <= L'9') {
             current =
-                current * 10 +
-                static_cast<unsigned int>(
-                    character - L'0'
-                );
+                current * 10 + static_cast<unsigned int>(character - L'0');
 
             if (current > 0xFFFFFFFFULL) {
                 parts->clear();
@@ -1066,9 +733,7 @@ bool ParseNumericDottedVersion(
             return false;
         }
 
-        parts->push_back(
-            static_cast<unsigned int>(current)
-        );
+        parts->push_back(static_cast<unsigned int>(current));
 
         current = 0;
         digitSeen = false;
@@ -1079,518 +744,259 @@ bool ParseNumericDottedVersion(
         return false;
     }
 
-    parts->push_back(
-        static_cast<unsigned int>(current)
-    );
+    parts->push_back(static_cast<unsigned int>(current));
 
-    return
-        parts->size() >= 2;
+    return parts->size() >= 2;
 }
 
 std::wstring BuildWindowsAppsGuidContinuityPath(
     const std::wstring& executablePath,
-    std::vector<unsigned int>* packageVersion
-) {
+    std::vector<unsigned int>* packageVersion) {
     if (packageVersion) {
         packageVersion->clear();
     }
 
-    std::wstring path =
-        ToLower(
-            NormalizeSlashes(
-                executablePath
-            )
-        );
+    std::wstring path = ToLower(NormalizeSlashes(executablePath));
 
     if (path.empty()) {
         return L"";
     }
 
-    const std::wstring marker =
-        L"\\windowsapps\\";
+    const std::wstring marker = L"\\windowsapps\\";
 
-    const std::size_t markerIndex =
-        path.find(
-            marker
-        );
+    const std::size_t markerIndex = path.find(marker);
 
     if (markerIndex == std::wstring::npos) {
         return L"";
     }
 
-    const std::size_t packageStart =
-        markerIndex +
-        marker.size();
+    const std::size_t packageStart = markerIndex + marker.size();
 
-    const std::size_t packageEnd =
-        path.find(
-            L'\\',
-            packageStart
-        );
+    const std::size_t packageEnd = path.find(L'\\', packageStart);
 
-    if (
-        packageEnd == std::wstring::npos ||
-        packageEnd <= packageStart
-    ) {
+    if (packageEnd == std::wstring::npos || packageEnd <= packageStart) {
         return L"";
     }
 
-    std::wstring package =
-        path.substr(
-            packageStart,
-            packageEnd - packageStart
-        );
+    std::wstring package = path.substr(packageStart, packageEnd - packageStart);
 
     bool versionNormalized = false;
 
-    std::size_t separator =
-        package.find(L'_');
+    std::size_t separator = package.find(L'_');
 
     while (separator != std::wstring::npos) {
-        const std::size_t nextSeparator =
-            package.find(
-                L'_',
-                separator + 1
-            );
+        const std::size_t nextSeparator = package.find(L'_', separator + 1);
 
         if (nextSeparator == std::wstring::npos) {
             break;
         }
 
         const std::wstring candidate =
-            package.substr(
-                separator + 1,
-                nextSeparator - separator - 1
-            );
+            package.substr(separator + 1, nextSeparator - separator - 1);
 
         std::vector<unsigned int> parsedVersion;
 
-        if (
-            ParseNumericDottedVersion(
-                candidate,
-                &parsedVersion
-            )
-        ) {
-            package.replace(
-                separator + 1,
-                candidate.size(),
-                L"<version>"
-            );
+        if (ParseNumericDottedVersion(candidate, &parsedVersion)) {
+            package.replace(separator + 1, candidate.size(), L"<version>");
 
             if (packageVersion) {
-                *packageVersion =
-                    std::move(parsedVersion);
+                *packageVersion = std::move(parsedVersion);
             }
 
             versionNormalized = true;
             break;
         }
 
-        separator =
-            nextSeparator;
+        separator = nextSeparator;
     }
 
     if (!versionNormalized) {
         return L"";
     }
 
-    path.replace(
-        packageStart,
-        packageEnd - packageStart,
-        package
-    );
+    path.replace(packageStart, packageEnd - packageStart, package);
 
     return path;
 }
-bool ContainsText(
-    const wchar_t* text,
-    const wchar_t* expected
-) {
-    return
-        text &&
-        expected &&
-        std::wcsstr(
-            text,
-            expected
-        ) !=
-        nullptr;
+bool ContainsText(const wchar_t* text, const wchar_t* expected) {
+    return text && expected && std::wcsstr(text, expected) != nullptr;
 }
 
-std::wstring MakeTrayEntrySubkey(
-    std::uint64_t identity
-) {
-    return
-        std::wstring(
-            kNotifyIconSettingsPath
-        ) +
-        L"\\" +
-        std::to_wstring(
-            identity
-        );
+std::wstring MakeTrayEntrySubkey(std::uint64_t identity) {
+    return std::wstring(kNotifyIconSettingsPath) + L"\\" +
+           std::to_wstring(identity);
 }
 
-std::wstring QueryStringValue(
-    const std::wstring& subkey,
-    const wchar_t* valueName
-) {
-    DWORD registryType =
-        REG_NONE;
+std::wstring QueryStringValue(const std::wstring& subkey,
+                              const wchar_t* valueName) {
+    DWORD registryType = REG_NONE;
 
-    DWORD requiredBytes =
-        0;
+    DWORD requiredBytes = 0;
 
-    LONG status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            valueName,
-            RRF_RT_REG_SZ |
-                RRF_RT_REG_EXPAND_SZ,
-            &registryType,
-            nullptr,
-            &requiredBytes
-        );
+    LONG status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                               RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                               &registryType, nullptr, &requiredBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        requiredBytes ==
-            0
-    ) {
+    if (status != ERROR_SUCCESS || requiredBytes == 0) {
         return L"";
     }
 
-    std::vector<wchar_t> buffer(
-        requiredBytes /
-                sizeof(
-                    wchar_t
-                ) +
-            1,
-        L'\0'
-    );
+    std::vector<wchar_t> buffer(requiredBytes / sizeof(wchar_t) + 1, L'\0');
 
-    DWORD actualBytes =
-        requiredBytes;
+    DWORD actualBytes = requiredBytes;
 
-    status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            valueName,
-            RRF_RT_REG_SZ |
-                RRF_RT_REG_EXPAND_SZ,
-            &registryType,
-            buffer.data(),
-            &actualBytes
-        );
+    status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                          RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, &registryType,
+                          buffer.data(), &actualBytes);
 
-    if (
-        status !=
-        ERROR_SUCCESS
-    ) {
+    if (status != ERROR_SUCCESS) {
         return L"";
     }
 
-    buffer.back() =
-        L'\0';
+    buffer.back() = L'\0';
 
-    return
-        std::wstring(
-            buffer.data()
-        );
+    return std::wstring(buffer.data());
 }
 
-bool QueryDwordValue(
-    const std::wstring& subkey,
-    const wchar_t* valueName,
-    DWORD* value
-) {
-    if (
-        !value
-    ) {
+bool QueryDwordValue(const std::wstring& subkey,
+                     const wchar_t* valueName,
+                     DWORD* value) {
+    if (!value) {
         return false;
     }
 
-    DWORD registryType =
-        REG_NONE;
+    DWORD registryType = REG_NONE;
 
-    DWORD result =
-        0;
+    DWORD result = 0;
 
-    DWORD resultBytes =
-        sizeof(
-            result
-        );
+    DWORD resultBytes = sizeof(result);
 
     const LONG status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            valueName,
-            RRF_RT_REG_DWORD,
-            &registryType,
-            &result,
-            &resultBytes
-        );
+        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                     RRF_RT_REG_DWORD, &registryType, &result, &resultBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        registryType !=
-            REG_DWORD ||
-        resultBytes !=
-            sizeof(
-                result
-            )
-    ) {
+    if (status != ERROR_SUCCESS || registryType != REG_DWORD ||
+        resultBytes != sizeof(result)) {
         return false;
     }
 
-    *value =
-        result;
+    *value = result;
 
     return true;
 }
 
-bool QueryBinaryValue(
-    const std::wstring& subkey,
-    const wchar_t* valueName,
-    std::vector<BYTE>* value
-) {
+bool QueryBinaryValue(const std::wstring& subkey,
+                      const wchar_t* valueName,
+                      std::vector<BYTE>* value) {
     if (!value) {
         return false;
     }
 
     value->clear();
 
-    DWORD registryType =
-        REG_NONE;
+    DWORD registryType = REG_NONE;
 
-    DWORD requiredBytes =
-        0;
+    DWORD requiredBytes = 0;
 
     LONG status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            valueName,
-            RRF_RT_REG_BINARY,
-            &registryType,
-            nullptr,
-            &requiredBytes
-        );
+        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                     RRF_RT_REG_BINARY, &registryType, nullptr, &requiredBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        registryType !=
-            REG_BINARY ||
-        requiredBytes ==
-            0
-    ) {
+    if (status != ERROR_SUCCESS || registryType != REG_BINARY ||
+        requiredBytes == 0) {
         return false;
     }
 
-    value->resize(
-        requiredBytes
-    );
+    value->resize(requiredBytes);
 
-    DWORD actualBytes =
-        requiredBytes;
+    DWORD actualBytes = requiredBytes;
 
-    status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            valueName,
-            RRF_RT_REG_BINARY,
-            &registryType,
-            value->data(),
-            &actualBytes
-        );
+    status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                          RRF_RT_REG_BINARY, &registryType, value->data(),
+                          &actualBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        actualBytes ==
-            0
-    ) {
+    if (status != ERROR_SUCCESS || actualBytes == 0) {
         value->clear();
         return false;
     }
 
-    value->resize(
-        actualBytes
-    );
+    value->resize(actualBytes);
 
     return true;
 }
 
-bool QueryIconGuid(
-    const std::wstring& subkey,
-    std::wstring* guidText
-) {
-    if (
-        !guidText
-    ) {
+bool QueryIconGuid(const std::wstring& subkey, std::wstring* guidText) {
+    if (!guidText) {
         return false;
     }
 
     guidText->clear();
 
-    DWORD registryType =
-        REG_NONE;
+    DWORD registryType = REG_NONE;
 
-    DWORD requiredBytes =
-        0;
+    DWORD requiredBytes = 0;
 
     LONG status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            L"IconGuid",
-            RRF_RT_ANY,
-            &registryType,
-            nullptr,
-            &requiredBytes
-        );
+        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), L"IconGuid", RRF_RT_ANY,
+                     &registryType, nullptr, &requiredBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        requiredBytes ==
-            0
-    ) {
+    if (status != ERROR_SUCCESS || requiredBytes == 0) {
         return false;
     }
 
-    if (
-        registryType ==
-            REG_SZ ||
-        registryType ==
-            REG_EXPAND_SZ
-    ) {
-        *guidText =
-            QueryStringValue(
-                subkey,
-                L"IconGuid"
-            );
+    if (registryType == REG_SZ || registryType == REG_EXPAND_SZ) {
+        *guidText = QueryStringValue(subkey, L"IconGuid");
 
-        if (
-            guidText->empty()
-        ) {
+        if (guidText->empty()) {
             return false;
         }
 
-        *guidText =
-            ToLower(
-                *guidText
-            );
+        *guidText = ToLower(*guidText);
 
         return true;
     }
 
-    if (
-        registryType !=
-            REG_BINARY ||
-        requiredBytes !=
-            sizeof(
-                GUID
-            )
-    ) {
+    if (registryType != REG_BINARY || requiredBytes != sizeof(GUID)) {
         return false;
     }
 
     GUID guid{};
 
-    DWORD actualBytes =
-        sizeof(
-            guid
-        );
+    DWORD actualBytes = sizeof(guid);
 
     status =
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            subkey.c_str(),
-            L"IconGuid",
-            RRF_RT_REG_BINARY,
-            &registryType,
-            &guid,
-            &actualBytes
-        );
+        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), L"IconGuid",
+                     RRF_RT_REG_BINARY, &registryType, &guid, &actualBytes);
 
-    if (
-        status !=
-            ERROR_SUCCESS ||
-        actualBytes !=
-            sizeof(
-                guid
-            )
-    ) {
+    if (status != ERROR_SUCCESS || actualBytes != sizeof(guid)) {
         return false;
     }
 
-    wchar_t buffer[
-        64
-    ]{};
+    wchar_t buffer[64]{};
 
-    if (
-        StringFromGUID2(
-            guid,
-            buffer,
-            ARRAYSIZE(
-                buffer
-            )
-        ) ==
-        0
-    ) {
+    if (StringFromGUID2(guid, buffer, ARRAYSIZE(buffer)) == 0) {
         return false;
     }
 
-    *guidText =
-        ToLower(
-            buffer
-        );
+    *guidText = ToLower(buffer);
 
     return true;
 }
 
-std::wstring NormalizeContinuityTooltip(
-    std::wstring value
-) {
-    std::size_t first =
-        0;
+std::wstring NormalizeContinuityTooltip(std::wstring value) {
+    std::size_t first = 0;
 
-    while (
-        first <
-            value.size() &&
-        std::iswspace(
-            value[first]
-        )
-    ) {
+    while (first < value.size() && std::iswspace(value[first])) {
         first++;
     }
 
-    std::size_t last =
-        value.size();
+    std::size_t last = value.size();
 
-    while (
-        last >
-            first &&
-        std::iswspace(
-            value[last - 1]
-        )
-    ) {
+    while (last > first && std::iswspace(value[last - 1])) {
         last--;
     }
 
-    return
-        ToLower(
-            value.substr(
-                first,
-                last - first
-            )
-        );
+    return ToLower(value.substr(first, last - first));
 }
 
 // Keep package identity evidence when Windows prunes its old tray registry entry.
@@ -1598,14 +1004,13 @@ std::mutex g_packageHistoryMutex;
 std::vector<std::pair<std::wstring, std::wstring>> g_packageHistory;
 constexpr std::size_t kPackageHistoryChars = 131072;
 
-void RememberPackageIdentity(
-    const std::wstring& key, const std::wstring& path,
-    const std::vector<BYTE>& snapshot
-) {
+void RememberPackageIdentity(const std::wstring& key,
+                             const std::wstring& path,
+                             const std::vector<BYTE>& snapshot) {
     if ((key.compare(0, 5, L"guid:") != 0 && key.compare(0, 4, L"uid:") != 0) ||
         key.size() > 2048 ||
-        path.find_first_of(L"\r\n") != std::wstring::npos || path.size() > 32768 ||
-        snapshot.empty() || snapshot.size() > 32768) {
+        path.find_first_of(L"\r\n") != std::wstring::npos ||
+        path.size() > 32768 || snapshot.empty() || snapshot.size() > 32768) {
         return;
     }
     std::wstring value = L"TOR_PACKAGE_V1\n" + path + L"\n";
@@ -1615,12 +1020,14 @@ void RememberPackageIdentity(
         value += hex[byte & 15];
     }
     std::lock_guard<std::mutex> lock(g_packageHistoryMutex);
-    auto found = std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
-        [&](const auto& entry) { return entry.first == key; });
+    auto found =
+        std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
+                     [&](const auto& entry) { return entry.first == key; });
     if (found != g_packageHistory.end() && found->second == value) {
         return;
     }
-    if (Wh_SetStringValue((L"PackageIdentityV1." + key).c_str(), value.c_str())) {
+    if (Wh_SetStringValue((L"PackageIdentityV1." + key).c_str(),
+                          value.c_str())) {
         if (found != g_packageHistory.end()) {
             found->second = std::move(value);
         } else {
@@ -1632,24 +1039,26 @@ void RememberPackageIdentity(
     }
 }
 
-bool LoadPackageIdentity(
-    const std::wstring& key, ContinuityIdentityMetadata* metadata
-) {
+bool LoadPackageIdentity(const std::wstring& key,
+                         ContinuityIdentityMetadata* metadata) {
     const bool guid = key.compare(0, 5, L"guid:") == 0;
-    if (!metadata || (!guid && key.compare(0, 4, L"uid:") != 0) || key.size() > 2048) {
+    if (!metadata || (!guid && key.compare(0, 4, L"uid:") != 0) ||
+        key.size() > 2048) {
         return false;
     }
     std::wstring value;
     {
         std::lock_guard<std::mutex> lock(g_packageHistoryMutex);
-        const auto found = std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
-            [&](const auto& entry) { return entry.first == key; });
+        const auto found =
+            std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
+                         [&](const auto& entry) { return entry.first == key; });
         if (found != g_packageHistory.end()) {
             value = found->second;
         } else {
             std::vector<wchar_t> buffer(kPackageHistoryChars);
-            const auto length = Wh_GetStringValue(
-                (L"PackageIdentityV1." + key).c_str(), buffer.data(), buffer.size());
+            const auto length =
+                Wh_GetStringValue((L"PackageIdentityV1." + key).c_str(),
+                                  buffer.data(), buffer.size());
             if (length == 0 || length >= buffer.size()) {
                 return false;
             }
@@ -1658,16 +1067,18 @@ bool LoadPackageIdentity(
     }
     const std::wstring header = L"TOR_PACKAGE_V1\n";
     const auto separator = value.find(L'\n', header.size());
-    if (value.compare(0, header.size(), header) != 0 || separator == std::wstring::npos ||
-        separator - header.size() > 32768) {
+    if (value.compare(0, header.size(), header) != 0 ||
+        separator == std::wstring::npos || separator - header.size() > 32768) {
         return false;
     }
     ContinuityIdentityMetadata parsed;
-    const auto executablePath = value.substr(header.size(), separator - header.size());
+    const auto executablePath =
+        value.substr(header.size(), separator - header.size());
     parsed.normalizedExecutablePath = BuildWindowsAppsGuidContinuityPath(
         executablePath, &parsed.packageVersion);
     const auto count = value.size() - separator - 1;
-    if (parsed.normalizedExecutablePath.empty() || count == 0 || count > 65536 || count % 2) {
+    if (parsed.normalizedExecutablePath.empty() || count == 0 ||
+        count > 65536 || count % 2) {
         return false;
     }
     constexpr wchar_t hex[] = L"0123456789abcdef";
@@ -1677,7 +1088,8 @@ bool LoadPackageIdentity(
         if (high == hex + 16 || low == hex + 16) {
             return false;
         }
-        parsed.iconSnapshot.push_back(static_cast<BYTE>(((high - hex) << 4) | (low - hex)));
+        parsed.iconSnapshot.push_back(
+            static_cast<BYTE>(((high - hex) << 4) | (low - hex)));
     }
     parsed.guidBacked = guid;
     if (!guid) {
@@ -1696,7 +1108,7 @@ bool LoadPackageIdentity(
             return false;
         }
         if (key != L"uid:" + std::to_wstring(uid) + L"|path:" +
-                   BuildVersionNormalizedPath(executablePath)) {
+                       BuildVersionNormalizedPath(executablePath)) {
             return false;
         }
         parsed.uid = static_cast<DWORD>(uid);
@@ -1707,56 +1119,35 @@ bool LoadPackageIdentity(
     return true;
 }
 
-bool BuildContinuityIdentityMetadata(
-    std::uint64_t identity,
-    ContinuityIdentityMetadata* metadata
-) {
+bool BuildContinuityIdentityMetadata(std::uint64_t identity,
+                                     ContinuityIdentityMetadata* metadata) {
     if (!metadata) {
         return false;
     }
 
-    *metadata =
-        ContinuityIdentityMetadata{};
+    *metadata = ContinuityIdentityMetadata{};
 
-    const std::wstring subkey =
-        MakeTrayEntrySubkey(
-            identity
-        );
+    const std::wstring subkey = MakeTrayEntrySubkey(identity);
 
     std::wstring iconGuid;
 
-    const bool hasGuid =
-        QueryIconGuid(
-            subkey,
-            &iconGuid
-        );
+    const bool hasGuid = QueryIconGuid(subkey, &iconGuid);
 
     if (hasGuid) {
         const auto executablePath = QueryStringValue(subkey, L"ExecutablePath");
-        metadata->normalizedExecutablePath =
-            BuildWindowsAppsGuidContinuityPath(
-                executablePath,
-                &metadata->packageVersion
-            );
+        metadata->normalizedExecutablePath = BuildWindowsAppsGuidContinuityPath(
+            executablePath, &metadata->packageVersion);
 
-        if (
-            metadata->normalizedExecutablePath.empty()
-        ) {
+        if (metadata->normalizedExecutablePath.empty()) {
             return false;
         }
 
-        if (
-            !QueryBinaryValue(
-                subkey,
-                L"IconSnapshot",
-                &metadata->iconSnapshot
-            )
-        ) {
+        if (!QueryBinaryValue(subkey, L"IconSnapshot",
+                              &metadata->iconSnapshot)) {
             return false;
         }
 
-        metadata->guidBacked =
-            true;
+        metadata->guidBacked = true;
 
         RememberPackageIdentity(L"guid:" + iconGuid, executablePath,
                                 metadata->iconSnapshot);
@@ -1764,93 +1155,75 @@ bool BuildContinuityIdentityMetadata(
         return true;
     }
 
-    if (
-        !QueryDwordValue(
-            subkey,
-            L"UID",
-            &metadata->uid
-        )
-    ) {
+    if (!QueryDwordValue(subkey, L"UID", &metadata->uid)) {
         return false;
     }
 
     metadata->tooltip =
-        NormalizeContinuityTooltip(
-            QueryStringValue(
-                subkey,
-                L"InitialTooltip"
-            )
-        );
+        NormalizeContinuityTooltip(QueryStringValue(subkey, L"InitialTooltip"));
 
-    metadata->normalizedExecutablePath =
-        BuildWindowsAppsGuidContinuityPath(
-            QueryStringValue(subkey, L"ExecutablePath"),
-            &metadata->packageVersion
-        );
+    metadata->normalizedExecutablePath = BuildWindowsAppsGuidContinuityPath(
+        QueryStringValue(subkey, L"ExecutablePath"), &metadata->packageVersion);
     const std::size_t marker =
         metadata->normalizedExecutablePath.find(L"\\windowsapps\\");
     if (marker != std::wstring::npos) {
         metadata->normalizedExecutablePath.erase(0, marker);
     }
-    if (metadata->tooltip.empty() && metadata->normalizedExecutablePath.empty()) {
+    if (metadata->tooltip.empty() &&
+        metadata->normalizedExecutablePath.empty()) {
         return false;
     }
 
-    if (
-        !QueryBinaryValue(
-            subkey,
-            L"IconSnapshot",
-            &metadata->iconSnapshot
-        )
-    ) {
+    if (!QueryBinaryValue(subkey, L"IconSnapshot", &metadata->iconSnapshot)) {
         return false;
     }
 
     if (!metadata->normalizedExecutablePath.empty()) {
         const auto path = QueryStringValue(subkey, L"ExecutablePath");
-        RememberPackageIdentity(
-            L"uid:" + std::to_wstring(metadata->uid) + L"|path:" +
-                BuildVersionNormalizedPath(path), path, metadata->iconSnapshot
-        );
+        RememberPackageIdentity(L"uid:" + std::to_wstring(metadata->uid) +
+                                    L"|path:" +
+                                    BuildVersionNormalizedPath(path),
+                                path, metadata->iconSnapshot);
     }
 
     return true;
 }
 
-bool ContinuityIdentityMatches(
-    const ContinuityIdentityMetadata& left,
-    const ContinuityIdentityMetadata& right
-) {
+bool ContinuityIdentityMatches(const ContinuityIdentityMetadata& left,
+                               const ContinuityIdentityMetadata& right) {
     if (left.guidBacked || right.guidBacked) {
-        const auto leftMarker = left.normalizedExecutablePath.find(L"\\windowsapps\\");
-        const auto rightMarker = right.normalizedExecutablePath.find(L"\\windowsapps\\");
-        return leftMarker != std::wstring::npos && rightMarker != std::wstring::npos &&
-            left.normalizedExecutablePath.substr(leftMarker) ==
-                right.normalizedExecutablePath.substr(rightMarker) &&
-            (left.soleVersionIcon || right.soleVersionIcon ||
-             (!left.iconSnapshot.empty() && left.iconSnapshot == right.iconSnapshot));
+        const auto leftMarker =
+            left.normalizedExecutablePath.find(L"\\windowsapps\\");
+        const auto rightMarker =
+            right.normalizedExecutablePath.find(L"\\windowsapps\\");
+        return leftMarker != std::wstring::npos &&
+               rightMarker != std::wstring::npos &&
+               left.normalizedExecutablePath.substr(leftMarker) ==
+                   right.normalizedExecutablePath.substr(rightMarker) &&
+               (left.soleVersionIcon || right.soleVersionIcon ||
+                (!left.iconSnapshot.empty() &&
+                 left.iconSnapshot == right.iconSnapshot));
     }
     // Package family, executable and UID identify a packaged icon; its artwork can change on update.
-    const auto leftPackage = left.normalizedExecutablePath.find(L"\\windowsapps\\");
-    const auto rightPackage = right.normalizedExecutablePath.find(L"\\windowsapps\\");
-    if (leftPackage != std::wstring::npos && rightPackage != std::wstring::npos) {
+    const auto leftPackage =
+        left.normalizedExecutablePath.find(L"\\windowsapps\\");
+    const auto rightPackage =
+        right.normalizedExecutablePath.find(L"\\windowsapps\\");
+    if (leftPackage != std::wstring::npos &&
+        rightPackage != std::wstring::npos) {
         return left.uid == right.uid &&
-            left.normalizedExecutablePath.substr(leftPackage) ==
-                right.normalizedExecutablePath.substr(rightPackage);
+               left.normalizedExecutablePath.substr(leftPackage) ==
+                   right.normalizedExecutablePath.substr(rightPackage);
     }
     if (left.tooltip.empty() || right.tooltip.empty()) {
         return !left.normalizedExecutablePath.empty() &&
-            left.normalizedExecutablePath == right.normalizedExecutablePath &&
-            left.uid == right.uid && left.iconSnapshot == right.iconSnapshot;
+               left.normalizedExecutablePath ==
+                   right.normalizedExecutablePath &&
+               left.uid == right.uid && left.iconSnapshot == right.iconSnapshot;
     }
 
-    return
-        left.uid ==
-            right.uid &&
-        left.tooltip ==
-            right.tooltip &&
-        left.iconSnapshot ==
-            right.iconSnapshot;
+    return left.uid == right.uid && left.tooltip == right.tooltip &&
+           left.iconSnapshot == right.iconSnapshot;
 }
 
 // Some desktop apps register a new UID on every launch. Remember the last UID key
@@ -1861,7 +1234,8 @@ std::vector<std::pair<std::wstring, std::wstring>> g_volatileUidHistory;
 std::wstring VolatileUidPath(const std::wstring& key) {
     const auto marker = key.find(L"|path:");
     if (key.compare(0, 4, L"uid:") != 0 || marker == std::wstring::npos ||
-        key.size() > 2048 || key.find(L"\\windowsapps\\", marker) != std::wstring::npos) {
+        key.size() > 2048 ||
+        key.find(L"\\windowsapps\\", marker) != std::wstring::npos) {
         return L"";
     }
     return key.substr(marker + 6);
@@ -1879,33 +1253,39 @@ std::wstring HexBytes(const std::vector<BYTE>& bytes) {
 
 std::wstring LoadVolatileUidRecord(const std::wstring& path) {
     std::lock_guard<std::mutex> lock(g_volatileUidMutex);
-    const auto found = std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
-        [&](const auto& entry) { return entry.first == path; });
+    const auto found =
+        std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
+                     [&](const auto& entry) { return entry.first == path; });
     if (found != g_volatileUidHistory.end()) {
         return found->second;
     }
     std::vector<wchar_t> buffer(kPackageHistoryChars);
-    const auto length = Wh_GetStringValue(
-        (L"VolatileUidV1." + path).c_str(), buffer.data(), buffer.size());
-    return length == 0 || length >= buffer.size() ? L"" : std::wstring(buffer.data(), length);
+    const auto length = Wh_GetStringValue((L"VolatileUidV1." + path).c_str(),
+                                          buffer.data(), buffer.size());
+    return length == 0 || length >= buffer.size()
+               ? L""
+               : std::wstring(buffer.data(), length);
 }
 
 void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
     const auto path = VolatileUidPath(key);
     std::vector<BYTE> snapshot;
     if (path.empty() ||
-        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot", &snapshot) ||
+        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot",
+                          &snapshot) ||
         snapshot.size() > 32768) {
         return;
     }
-    std::wstring value = L"TOR_VOLATILE_UID_V1\n" + key + L"\n" + HexBytes(snapshot);
+    std::wstring value =
+        L"TOR_VOLATILE_UID_V1\n" + key + L"\n" + HexBytes(snapshot);
     if (LoadVolatileUidRecord(path) == value ||
         !Wh_SetStringValue((L"VolatileUidV1." + path).c_str(), value.c_str())) {
         return;
     }
     std::lock_guard<std::mutex> lock(g_volatileUidMutex);
-    auto found = std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
-        [&](const auto& entry) { return entry.first == path; });
+    auto found =
+        std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
+                     [&](const auto& entry) { return entry.first == path; });
     if (found != g_volatileUidHistory.end()) {
         found->second = std::move(value);
         return;
@@ -1917,306 +1297,172 @@ void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
 }
 
 // Identical artwork keeps multi-icon apps (for example one icon per sensor) apart.
-bool FindVolatileUidPredecessor(
-    std::uint64_t identity, const std::wstring& key,
-    const std::vector<std::wstring>& canonical, std::wstring* predecessor
-) {
+bool FindVolatileUidPredecessor(std::uint64_t identity,
+                                const std::wstring& key,
+                                const std::vector<std::wstring>& canonical,
+                                std::wstring* predecessor) {
     const auto path = VolatileUidPath(key);
     std::vector<BYTE> snapshot;
-    if (path.empty() || std::find(canonical.begin(), canonical.end(), key) != canonical.end() ||
-        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot", &snapshot)) {
+    if (path.empty() ||
+        std::find(canonical.begin(), canonical.end(), key) != canonical.end() ||
+        !QueryBinaryValue(MakeTrayEntrySubkey(identity), L"IconSnapshot",
+                          &snapshot)) {
         return false;
     }
     const std::wstring header = L"TOR_VOLATILE_UID_V1\n";
     const auto value = LoadVolatileUidRecord(path);
     const auto separator = value.find(L'\n', header.size());
-    if (value.compare(0, header.size(), header) != 0 || separator == std::wstring::npos) {
+    if (value.compare(0, header.size(), header) != 0 ||
+        separator == std::wstring::npos) {
         return false;
     }
     const auto stored = value.substr(header.size(), separator - header.size());
     if (stored == key || VolatileUidPath(stored) != path ||
         value.substr(separator + 1) != HexBytes(snapshot) ||
-        std::find(canonical.begin(), canonical.end(), stored) == canonical.end()) {
+        std::find(canonical.begin(), canonical.end(), stored) ==
+            canonical.end()) {
         return false;
     }
     *predecessor = stored;
     return true;
 }
 
-std::wstring BuildLogicalKey(
-    std::uint64_t identity
-) {
-    const std::wstring subkey =
-        MakeTrayEntrySubkey(
-            identity
-        );
+std::wstring BuildLogicalKey(std::uint64_t identity) {
+    const std::wstring subkey = MakeTrayEntrySubkey(identity);
 
     std::wstring iconGuid;
 
-    if (
-        QueryIconGuid(
-            subkey,
-            &iconGuid
-        )
-    ) {
-        return
-            L"guid:" +
-            iconGuid;
+    if (QueryIconGuid(subkey, &iconGuid)) {
+        return L"guid:" + iconGuid;
     }
 
     const std::wstring executablePath =
-        QueryStringValue(
-            subkey,
-            L"ExecutablePath"
-        );
+        QueryStringValue(subkey, L"ExecutablePath");
 
-    if (
-        executablePath.empty()
-    ) {
+    if (executablePath.empty()) {
         return L"";
     }
 
-    DWORD uid =
-        0;
+    DWORD uid = 0;
 
-    if (
-        !QueryDwordValue(
-            subkey,
-            L"UID",
-            &uid
-        )
-    ) {
+    if (!QueryDwordValue(subkey, L"UID", &uid)) {
         return L"";
     }
 
     const std::wstring normalizedPath =
-        BuildVersionNormalizedPath(
-            executablePath
-        );
+        BuildVersionNormalizedPath(executablePath);
 
-    if (
-        normalizedPath.empty()
-    ) {
+    if (normalizedPath.empty()) {
         return L"";
     }
 
-    return
-        L"uid:" +
-        std::to_wstring(
-            static_cast<unsigned long long>(
-                uid
-            )
-        ) +
-        L"|path:" +
-        normalizedPath;
+    return L"uid:" + std::to_wstring(static_cast<unsigned long long>(uid)) +
+           L"|path:" + normalizedPath;
 }
 
 UIOrderSnapshot CaptureUIOrderSnapshot() {
     UIOrderSnapshot snapshot;
 
-    for (
-        int attempt = 0;
-        attempt <
-            3;
-        attempt++
-    ) {
-        DWORD registryType =
-            REG_NONE;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        DWORD registryType = REG_NONE;
 
-        DWORD requiredBytes =
-            0;
+        DWORD requiredBytes = 0;
 
-        LONG status =
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                kNotifyIconSettingsPath,
-                kUIOrderListValueName,
-                RRF_RT_REG_BINARY,
-                &registryType,
-                nullptr,
-                &requiredBytes
-            );
+        LONG status = RegGetValueW(HKEY_CURRENT_USER, kNotifyIconSettingsPath,
+                                   kUIOrderListValueName, RRF_RT_REG_BINARY,
+                                   &registryType, nullptr, &requiredBytes);
 
-        snapshot.status =
-            status;
+        snapshot.status = status;
 
-        if (
-            status !=
-            ERROR_SUCCESS
-        ) {
+        if (status != ERROR_SUCCESS) {
             return snapshot;
         }
 
-        std::vector<BYTE> data(
-            requiredBytes
-        );
+        std::vector<BYTE> data(requiredBytes);
 
-        DWORD actualBytes =
-            requiredBytes;
+        DWORD actualBytes = requiredBytes;
 
-        status =
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                kNotifyIconSettingsPath,
-                kUIOrderListValueName,
-                RRF_RT_REG_BINARY,
-                &registryType,
-                data.empty()
-                    ? nullptr
-                    : data.data(),
-                &actualBytes
-            );
+        status = RegGetValueW(
+            HKEY_CURRENT_USER, kNotifyIconSettingsPath, kUIOrderListValueName,
+            RRF_RT_REG_BINARY, &registryType,
+            data.empty() ? nullptr : data.data(), &actualBytes);
 
-        if (
-            status ==
-            ERROR_MORE_DATA
-        ) {
+        if (status == ERROR_MORE_DATA) {
             continue;
         }
 
-        snapshot.status =
-            status;
+        snapshot.status = status;
 
-        if (
-            status !=
-            ERROR_SUCCESS
-        ) {
+        if (status != ERROR_SUCCESS) {
             return snapshot;
         }
 
-        if (
-            actualBytes %
-                sizeof(
-                    std::uint64_t
-                ) !=
-            0
-        ) {
-            snapshot.status =
-                ERROR_INVALID_DATA;
+        if (actualBytes % sizeof(std::uint64_t) != 0) {
+            snapshot.status = ERROR_INVALID_DATA;
 
             return snapshot;
         }
 
-        snapshot.entries.resize(
-            actualBytes /
-            sizeof(
-                std::uint64_t
-            )
-        );
+        snapshot.entries.resize(actualBytes / sizeof(std::uint64_t));
 
-        if (
-            actualBytes !=
-            0
-        ) {
-            std::memcpy(
-                snapshot.entries.data(),
-                data.data(),
-                actualBytes
-            );
+        if (actualBytes != 0) {
+            std::memcpy(snapshot.entries.data(), data.data(), actualBytes);
         }
 
-        snapshot.valid =
-            true;
+        snapshot.valid = true;
 
         return snapshot;
     }
 
-    snapshot.status =
-        ERROR_MORE_DATA;
+    snapshot.status = ERROR_MORE_DATA;
 
     return snapshot;
 }
 
-unsigned int CountIdentity(
-    const UIOrderSnapshot& snapshot,
-    std::uint64_t identity
-) {
-    if (
-        !snapshot.valid ||
-        identity ==
-            0
-    ) {
+unsigned int CountIdentity(const UIOrderSnapshot& snapshot,
+                           std::uint64_t identity) {
+    if (!snapshot.valid || identity == 0) {
         return 0;
     }
 
-    return
-        static_cast<unsigned int>(
-            std::count(
-                snapshot.entries.begin(),
-                snapshot.entries.end(),
-                identity
-            )
-        );
+    return static_cast<unsigned int>(
+        std::count(snapshot.entries.begin(), snapshot.entries.end(), identity));
 }
 
-std::vector<LogicalSnapshotEntry>
-BuildLogicalSnapshot(
-    const UIOrderSnapshot& snapshot
-) {
-    std::vector<LogicalSnapshotEntry>
-        result;
+std::vector<LogicalSnapshotEntry> BuildLogicalSnapshot(
+    const UIOrderSnapshot& snapshot) {
+    std::vector<LogicalSnapshotEntry> result;
 
-    if (
-        !snapshot.valid
-    ) {
+    if (!snapshot.valid) {
         return result;
     }
 
-    result.reserve(
-        snapshot.entries.size()
-    );
+    result.reserve(snapshot.entries.size());
 
-    for (
-        std::uint64_t identity :
-        snapshot.entries
-    ) {
+    for (std::uint64_t identity : snapshot.entries) {
         LogicalSnapshotEntry entry;
 
-        entry.identity =
-            identity;
+        entry.identity = identity;
 
-        entry.key =
-            BuildLogicalKey(
-                identity
-            );
+        entry.key = BuildLogicalKey(identity);
 
-        result.push_back(
-            std::move(
-                entry
-            )
-        );
+        result.push_back(std::move(entry));
     }
 
-    for (
-        std::size_t index = 0;
-        index <
-            result.size();
-        index++
-    ) {
-        if (
-            result[index].key.empty()
-        ) {
+    for (std::size_t index = 0; index < result.size(); index++) {
+        if (result[index].key.empty()) {
             continue;
         }
 
-        unsigned int occurrences =
-            0;
+        unsigned int occurrences = 0;
 
-        for (
-            const LogicalSnapshotEntry& candidate :
-            result
-        ) {
-            if (
-                candidate.key ==
-                result[index].key
-            ) {
+        for (const LogicalSnapshotEntry& candidate : result) {
+            if (candidate.key == result[index].key) {
                 occurrences++;
             }
         }
 
-        result[index].unique =
-            occurrences ==
-            1;
+        result[index].unique = occurrences == 1;
     }
 
     return result;
@@ -2235,17 +1481,10 @@ struct ContinuityGroupAnalysis {
     std::wstring earliestCanonicalKey;
 };
 
-bool ContinuityGroupContainsKey(
-    const ContinuityGroupAnalysis& group,
-    const std::wstring& key
-) {
-    return
-        std::find(
-            group.keys.begin(),
-            group.keys.end(),
-            key
-        ) !=
-        group.keys.end();
+bool ContinuityGroupContainsKey(const ContinuityGroupAnalysis& group,
+                                const std::wstring& key) {
+    return std::find(group.keys.begin(), group.keys.end(), key) !=
+           group.keys.end();
 }
 
 bool FindGuidContinuityPredecessorFromRegistry(
@@ -2253,15 +1492,9 @@ bool FindGuidContinuityPredecessorFromRegistry(
     const std::wstring& targetKey,
     const std::vector<std::wstring>& canonicalSnapshot,
     std::uint64_t* predecessorIdentity,
-    std::wstring* predecessorKey
-) {
-    if (
-        !targetMetadata.guidBacked ||
-        targetMetadata.packageVersion.empty() ||
-        targetKey.empty() ||
-        !predecessorIdentity ||
-        !predecessorKey
-    ) {
+    std::wstring* predecessorKey) {
+    if (!targetMetadata.guidBacked || targetMetadata.packageVersion.empty() ||
+        targetKey.empty() || !predecessorIdentity || !predecessorKey) {
         return false;
     }
 
@@ -2270,14 +1503,8 @@ bool FindGuidContinuityPredecessorFromRegistry(
 
     HKEY settingsKey = nullptr;
 
-    const LONG openStatus =
-        RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            kNotifyIconSettingsPath,
-            0,
-            KEY_READ,
-            &settingsKey
-        );
+    const LONG openStatus = RegOpenKeyExW(
+        HKEY_CURRENT_USER, kNotifyIconSettingsPath, 0, KEY_READ, &settingsKey);
 
     if (openStatus != ERROR_SUCCESS) {
         return false;
@@ -2298,111 +1525,63 @@ bool FindGuidContinuityPredecessorFromRegistry(
 
     for (;;) {
         wchar_t subkeyName[64]{};
-        DWORD subkeyNameLength =
-            ARRAYSIZE(subkeyName);
+        DWORD subkeyNameLength = ARRAYSIZE(subkeyName);
 
-        const LONG enumerationStatus =
-            RegEnumKeyExW(
-                settingsKey,
-                enumerationIndex,
-                subkeyName,
-                &subkeyNameLength,
-                nullptr,
-                nullptr,
-                nullptr,
-                nullptr
-            );
+        const LONG enumerationStatus = RegEnumKeyExW(
+            settingsKey, enumerationIndex, subkeyName, &subkeyNameLength,
+            nullptr, nullptr, nullptr, nullptr);
 
-        if (
-            enumerationStatus ==
-            ERROR_NO_MORE_ITEMS
-        ) {
+        if (enumerationStatus == ERROR_NO_MORE_ITEMS) {
             break;
         }
 
         enumerationIndex++;
 
-        if (
-            enumerationStatus !=
-            ERROR_SUCCESS
-        ) {
+        if (enumerationStatus != ERROR_SUCCESS) {
             continue;
         }
 
-        if (
-            subkeyNameLength >=
-            ARRAYSIZE(subkeyName)
-        ) {
+        if (subkeyNameLength >= ARRAYSIZE(subkeyName)) {
             continue;
         }
 
-        subkeyName[subkeyNameLength] =
-            L'\0';
+        subkeyName[subkeyNameLength] = L'\0';
 
         wchar_t* parseEnd = nullptr;
 
         const unsigned long long parsedIdentity =
-            std::wcstoull(
-                subkeyName,
-                &parseEnd,
-                10
-            );
+            std::wcstoull(subkeyName, &parseEnd, 10);
 
-        if (
-            parsedIdentity == 0 ||
-            !parseEnd ||
-            *parseEnd != L'\0'
-        ) {
+        if (parsedIdentity == 0 || !parseEnd || *parseEnd != L'\0') {
             continue;
         }
 
         const std::uint64_t candidateIdentity =
-            static_cast<std::uint64_t>(
-                parsedIdentity
-            );
+            static_cast<std::uint64_t>(parsedIdentity);
 
         registryEntries++;
         ContinuityIdentityMetadata candidateMetadata;
 
-        if (
-            !BuildContinuityIdentityMetadata(
-                candidateIdentity,
-                &candidateMetadata
-            ) ||
+        if (!BuildContinuityIdentityMetadata(candidateIdentity,
+                                             &candidateMetadata) ||
             !candidateMetadata.guidBacked ||
             candidateMetadata.packageVersion.empty() ||
-            !ContinuityIdentityMatches(
-                targetMetadata,
-                candidateMetadata
-            )
-        ) {
+            !ContinuityIdentityMatches(targetMetadata, candidateMetadata)) {
             continue;
         }
 
         metadataMatches++;
-        const std::wstring candidateKey =
-            BuildLogicalKey(
-                candidateIdentity
-            );
+        const std::wstring candidateKey = BuildLogicalKey(candidateIdentity);
 
-        if (
-            candidateKey.empty() ||
-            candidateKey == targetKey ||
-            std::find(
-                canonicalSnapshot.begin(),
-                canonicalSnapshot.end(),
-                candidateKey
-            ) == canonicalSnapshot.end()
-        ) {
+        if (candidateKey.empty() || candidateKey == targetKey ||
+            std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                      candidateKey) == canonicalSnapshot.end()) {
             continue;
         }
 
         canonicalMatches++;
-        const int relativeToTarget =
-            CompareVersionParts(
-                candidateMetadata.packageVersion,
-                targetMetadata.packageVersion
-            );
+        const int relativeToTarget = CompareVersionParts(
+            candidateMetadata.packageVersion, targetMetadata.packageVersion);
 
         if (relativeToTarget > 0) {
             continue;
@@ -2413,80 +1592,56 @@ bool FindGuidContinuityPredecessorFromRegistry(
             found = true;
             ambiguous = false;
 
-            selectedIdentity =
-                candidateIdentity;
+            selectedIdentity = candidateIdentity;
 
-            selectedKey =
-                candidateKey;
+            selectedKey = candidateKey;
 
-            selectedVersion =
-                candidateMetadata.packageVersion;
+            selectedVersion = candidateMetadata.packageVersion;
 
             continue;
         }
 
-        const int relativeToSelected =
-            CompareVersionParts(
-                candidateMetadata.packageVersion,
-                selectedVersion
-            );
+        const int relativeToSelected = CompareVersionParts(
+            candidateMetadata.packageVersion, selectedVersion);
 
         if (relativeToSelected > 0) {
             ambiguous = false;
 
-            selectedIdentity =
-                candidateIdentity;
+            selectedIdentity = candidateIdentity;
 
-            selectedKey =
-                candidateKey;
+            selectedKey = candidateKey;
 
-            selectedVersion =
-                candidateMetadata.packageVersion;
-        }
-        else if (
-            relativeToSelected == 0 &&
-            candidateKey != selectedKey
-        ) {
+            selectedVersion = candidateMetadata.packageVersion;
+        } else if (relativeToSelected == 0 && candidateKey != selectedKey) {
             ambiguous = true;
         }
     }
 
-    RegCloseKey(
-        settingsKey
-    );
+    RegCloseKey(settingsKey);
 
-    if (
-        !found ||
-        ambiguous
-    ) {
+    if (!found || ambiguous) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_GUID_PREDECESSOR_REJECTED "
             L"reason=%s targetKey=\"%s\" "
             L"registryEntries=%u metadataMatches=%u "
             L"canonicalMatches=%u eligibleMatches=%u",
-            ambiguous ? L"ambiguous" : L"no-match",
-            targetKey.c_str(),
-            registryEntries,
-            metadataMatches,
-            canonicalMatches,
-            eligibleMatches
-        );
+            ambiguous ? L"ambiguous" : L"no-match", targetKey.c_str(),
+            registryEntries, metadataMatches, canonicalMatches,
+            eligibleMatches);
         return false;
     }
 
-    *predecessorIdentity =
-        selectedIdentity;
+    *predecessorIdentity = selectedIdentity;
 
-    *predecessorKey =
-        selectedKey;
+    *predecessorKey = selectedKey;
 
     return true;
 }
 
-bool IsSolePackageIconForVersion(
-    std::uint64_t identity, const ContinuityIdentityMetadata& metadata
-) {
-    const auto marker = metadata.normalizedExecutablePath.find(L"\\windowsapps\\");
+bool IsSolePackageIconForVersion(std::uint64_t identity,
+                                 const ContinuityIdentityMetadata& metadata) {
+    const auto marker =
+        metadata.normalizedExecutablePath.find(L"\\windowsapps\\");
     if (marker == std::wstring::npos || metadata.packageVersion.empty()) {
         return false;
     }
@@ -2515,7 +1670,8 @@ bool IsSolePackageIconForVersion(
         const auto path = BuildWindowsAppsGuidContinuityPath(
             QueryStringValue(name, L"ExecutablePath"), &version);
         const auto candidateMarker = path.find(L"\\windowsapps\\");
-        if (candidateMarker == std::wstring::npos || version != metadata.packageVersion ||
+        if (candidateMarker == std::wstring::npos ||
+            version != metadata.packageVersion ||
             path.substr(candidateMarker) != family) {
             continue;
         }
@@ -2531,8 +1687,7 @@ bool FindWindowsAppsUidCanonicalPredecessor(
     const std::wstring& targetKey,
     const std::vector<std::wstring>& canonical,
     std::wstring* predecessorKey,
-    bool* ambiguousResult = nullptr
-) {
+    bool* ambiguousResult = nullptr) {
     if (ambiguousResult) {
         *ambiguousResult = false;
     }
@@ -2553,8 +1708,7 @@ bool FindWindowsAppsUidCanonicalPredecessor(
 
     std::vector<unsigned int> targetVersion;
     std::wstring family = BuildWindowsAppsGuidContinuityPath(
-        QueryStringValue(subkey, L"ExecutablePath"), &targetVersion
-    );
+        QueryStringValue(subkey, L"ExecutablePath"), &targetVersion);
 
     if (family.empty() || targetVersion.empty()) {
         return false;
@@ -2562,8 +1716,7 @@ bool FindWindowsAppsUidCanonicalPredecessor(
 
     family.erase(0, family.find(L"\\windowsapps\\"));
 
-    const std::wstring prefix =
-        L"uid:" + std::to_wstring(uid) + L"|path:";
+    const std::wstring prefix = L"uid:" + std::to_wstring(uid) + L"|path:";
 
     std::wstring bestKey;
     std::vector<unsigned int> bestVersion;
@@ -2572,16 +1725,15 @@ bool FindWindowsAppsUidCanonicalPredecessor(
 
     for (const std::wstring& key : canonical) {
         const auto pathMarker = key.find(L"|path:");
-        if (key.compare(0, 4, L"uid:") != 0 || pathMarker == std::wstring::npos ||
+        if (key.compare(0, 4, L"uid:") != 0 ||
+            pathMarker == std::wstring::npos ||
             (!guidTarget && key.compare(0, prefix.size(), prefix) != 0)) {
             continue;
         }
 
         std::vector<unsigned int> version;
-        std::wstring candidateFamily =
-            BuildWindowsAppsGuidContinuityPath(
-                key.substr(pathMarker + 6), &version
-            );
+        std::wstring candidateFamily = BuildWindowsAppsGuidContinuityPath(
+            key.substr(pathMarker + 6), &version);
 
         if (!candidateFamily.empty()) {
             candidateFamily.erase(0, candidateFamily.find(L"\\windowsapps\\"));
@@ -2594,7 +1746,8 @@ bool FindWindowsAppsUidCanonicalPredecessor(
 
         // A GUID has no UID to disambiguate multiple tray icons in one package.
         const std::wstring uidPrefix = key.substr(0, pathMarker);
-        if (guidTarget && !selectedUidPrefix.empty() && uidPrefix != selectedUidPrefix) {
+        if (guidTarget && !selectedUidPrefix.empty() &&
+            uidPrefix != selectedUidPrefix) {
             if (ambiguousResult) {
                 *ambiguousResult = true;
             }
@@ -2602,9 +1755,8 @@ bool FindWindowsAppsUidCanonicalPredecessor(
         }
         selectedUidPrefix = uidPrefix;
 
-        const int comparison = bestKey.empty()
-            ? 1
-            : CompareVersionParts(version, bestVersion);
+        const int comparison =
+            bestKey.empty() ? 1 : CompareVersionParts(version, bestVersion);
 
         if (comparison > 0) {
             bestKey = key;
@@ -2628,21 +1780,20 @@ bool FindWindowsAppsUidCanonicalPredecessor(
         L"TRAY_ORDER_LOCK_UID_CANONICAL_PREDECESSOR "
         L"windowsIdentity=%llu predecessorKey=\"%s\" targetKey=\"%s\"",
         static_cast<unsigned long long>(targetIdentity),
-        predecessorKey->c_str(), targetKey.c_str()
-    );
+        predecessorKey->c_str(), targetKey.c_str());
 
     return true;
 }
-bool AnalyzePackageRollback(
-    const ContinuityIdentityMetadata& target,
-    const std::wstring& targetKey,
-    const std::vector<LogicalSnapshotEntry>& logical,
-    const std::vector<std::wstring>& canonical,
-    ContinuityGroupAnalysis* analysis
-) {
-    const auto targetMarker = target.normalizedExecutablePath.find(L"\\windowsapps\\");
+bool AnalyzePackageRollback(const ContinuityIdentityMetadata& target,
+                            const std::wstring& targetKey,
+                            const std::vector<LogicalSnapshotEntry>& logical,
+                            const std::vector<std::wstring>& canonical,
+                            ContinuityGroupAnalysis* analysis) {
+    const auto targetMarker =
+        target.normalizedExecutablePath.find(L"\\windowsapps\\");
     if (targetMarker == std::wstring::npos || target.packageVersion.empty() ||
-        std::find(canonical.begin(), canonical.end(), targetKey) != canonical.end()) {
+        std::find(canonical.begin(), canonical.end(), targetKey) !=
+            canonical.end()) {
         return false;
     }
     const auto family = target.normalizedExecutablePath.substr(targetMarker);
@@ -2653,13 +1804,16 @@ bool AnalyzePackageRollback(
     std::uint64_t selectedIdentity = 0;
     for (std::size_t index = 0; index < canonical.size(); ++index) {
         const auto& key = canonical[index];
-        if (key.compare(0, 5, L"guid:") != 0 && key.compare(0, 4, L"uid:") != 0) {
+        if (key.compare(0, 5, L"guid:") != 0 &&
+            key.compare(0, 4, L"uid:") != 0) {
             continue;
         }
         if (key.compare(0, 4, L"uid:") == 0) {
             const auto pathMarker = key.find(L"|path:");
-            const auto path = pathMarker == std::wstring::npos ? L"" :
-                BuildWindowsAppsGuidContinuityPath(key.substr(pathMarker + 6), nullptr);
+            const auto path = pathMarker == std::wstring::npos
+                                  ? L""
+                                  : BuildWindowsAppsGuidContinuityPath(
+                                        key.substr(pathMarker + 6), nullptr);
             const auto marker = path.find(L"\\windowsapps\\");
             if (marker == std::wstring::npos || path.substr(marker) != family) {
                 continue;
@@ -2673,7 +1827,8 @@ bool AnalyzePackageRollback(
             if (entry.key == key) {
                 const bool unique = !seen && entry.unique;
                 seen = true;
-                complete = unique && BuildContinuityIdentityMetadata(entry.identity, &candidate);
+                complete = unique && BuildContinuityIdentityMetadata(
+                                         entry.identity, &candidate);
                 identity = entry.identity;
             }
         }
@@ -2689,12 +1844,14 @@ bool AnalyzePackageRollback(
             }
         }
         const auto marker = candidatePath.find(L"\\windowsapps\\");
-        if (marker == std::wstring::npos || candidatePath.substr(marker) != family) {
+        if (marker == std::wstring::npos ||
+            candidatePath.substr(marker) != family) {
             continue;
         }
         ++familyMembers;
         if (complete && ContinuityIdentityMatches(target, candidate) &&
-            CompareVersionParts(candidate.packageVersion, target.packageVersion) > 0) {
+            CompareVersionParts(candidate.packageVersion,
+                                target.packageVersion) > 0) {
             matchingRollback = true;
             selectedKey = key;
             selectedIdentity = identity;
@@ -2719,20 +1876,20 @@ bool AnalyzePackageRollback(
     return true;
 }
 
-bool FindCachedPackageGuidAnchor(
-    const ContinuityIdentityMetadata& target,
-    const std::wstring& targetKey,
-    const std::vector<std::wstring>& canonical,
-    std::wstring* predecessor,
-    bool* ambiguous
-) {
+bool FindCachedPackageGuidAnchor(const ContinuityIdentityMetadata& target,
+                                 const std::wstring& targetKey,
+                                 const std::vector<std::wstring>& canonical,
+                                 std::wstring* predecessor,
+                                 bool* ambiguous) {
     *ambiguous = false;
-    if (std::find(canonical.begin(), canonical.end(), targetKey) != canonical.end()) {
+    if (std::find(canonical.begin(), canonical.end(), targetKey) !=
+        canonical.end()) {
         return false;
     }
     std::vector<unsigned int> bestVersion;
     bool bestMatches = false;
-    const auto targetMarker = target.normalizedExecutablePath.find(L"\\windowsapps\\");
+    const auto targetMarker =
+        target.normalizedExecutablePath.find(L"\\windowsapps\\");
     if (targetMarker == std::wstring::npos) {
         return false;
     }
@@ -2741,17 +1898,21 @@ bool FindCachedPackageGuidAnchor(
         ContinuityIdentityMetadata candidate;
         if (key.compare(0, 5, L"guid:") != 0 ||
             !LoadPackageIdentity(key, &candidate) ||
-            CompareVersionParts(candidate.packageVersion, target.packageVersion) > 0) {
+            CompareVersionParts(candidate.packageVersion,
+                                target.packageVersion) > 0) {
             continue;
         }
-        const auto marker = candidate.normalizedExecutablePath.find(L"\\windowsapps\\");
+        const auto marker =
+            candidate.normalizedExecutablePath.find(L"\\windowsapps\\");
         if (marker == std::wstring::npos ||
             candidate.normalizedExecutablePath.substr(marker) !=
                 target.normalizedExecutablePath.substr(targetMarker)) {
             continue;
         }
-        const int comparison = predecessor->empty() ? 1 :
-            CompareVersionParts(candidate.packageVersion, bestVersion);
+        const int comparison =
+            predecessor->empty()
+                ? 1
+                : CompareVersionParts(candidate.packageVersion, bestVersion);
         if (comparison > 0) {
             *predecessor = key;
             bestVersion = candidate.packageVersion;
@@ -2770,15 +1931,16 @@ bool FindWindowsAppsGuidAnchorForUid(
     const std::wstring& targetKey,
     const std::vector<LogicalSnapshotEntry>& logical,
     const std::vector<std::wstring>& canonical,
-    ContinuityGroupAnalysis* analysis
-) {
+    ContinuityGroupAnalysis* analysis) {
     if (target.guidBacked || target.normalizedExecutablePath.empty() ||
         target.packageVersion.empty() ||
-        std::find(canonical.begin(), canonical.end(), targetKey) != canonical.end()) {
+        std::find(canonical.begin(), canonical.end(), targetKey) !=
+            canonical.end()) {
         return false;
     }
 
-    const std::wstring uidPrefix = L"uid:" + std::to_wstring(target.uid) + L"|path:";
+    const std::wstring uidPrefix =
+        L"uid:" + std::to_wstring(target.uid) + L"|path:";
     std::vector<unsigned int> bestVersion;
     std::size_t bestIndex = canonical.size();
     std::uint64_t bestIdentity = 0;
@@ -2799,12 +1961,14 @@ bool FindWindowsAppsGuidAnchorForUid(
                 ContinuityIdentityMetadata candidate;
                 const bool complete =
                     BuildContinuityIdentityMetadata(entry.identity, &candidate);
-                const auto marker = candidate.normalizedExecutablePath.find(L"\\windowsapps\\");
+                const auto marker =
+                    candidate.normalizedExecutablePath.find(L"\\windowsapps\\");
                 if (marker != std::wstring::npos &&
                     candidate.normalizedExecutablePath.substr(marker) ==
                         target.normalizedExecutablePath) {
-                    unique = unique && entry.unique && identity == 0 && complete &&
-                        candidate.guidBacked && ContinuityIdentityMatches(target, candidate);
+                    unique = unique && entry.unique && identity == 0 &&
+                             complete && candidate.guidBacked &&
+                             ContinuityIdentityMatches(target, candidate);
                     version = candidate.packageVersion;
                     identity = entry.identity;
                 }
@@ -2829,17 +1993,20 @@ bool FindWindowsAppsGuidAnchorForUid(
                 continue;
             }
             if (key.compare(0, uidPrefix.size(), uidPrefix) != 0) {
-                if (!version.empty() && CompareVersionParts(version, target.packageVersion) <= 0) {
+                if (!version.empty() &&
+                    CompareVersionParts(version, target.packageVersion) <= 0) {
                     otherUid = true;
                 }
                 continue;
             }
         }
-        if (version.empty() || CompareVersionParts(version, target.packageVersion) > 0) {
+        if (version.empty() ||
+            CompareVersionParts(version, target.packageVersion) > 0) {
             continue;
         }
         const int comparison = bestIndex == canonical.size()
-            ? 1 : CompareVersionParts(version, bestVersion);
+                                   ? 1
+                                   : CompareVersionParts(version, bestVersion);
         if (comparison > 0) {
             bestIndex = index;
             bestVersion = version;
@@ -2871,8 +2038,7 @@ bool FindWindowsAppsGuidAnchorForUid(
     TOR_LOG(
         L"TRAY_ORDER_LOCK_GUID_TO_UID_CANDIDATE "
         L"ambiguous=%d predecessorKey=\"%s\" targetKey=\"%s\"",
-        ambiguous ? 1 : 0, canonical[bestIndex].c_str(), targetKey.c_str()
-    );
+        ambiguous ? 1 : 0, canonical[bestIndex].c_str(), targetKey.c_str());
     return true;
 }
 
@@ -2881,27 +2047,16 @@ bool AnalyzeContinuityGroup(
     const std::wstring& targetKey,
     const std::vector<LogicalSnapshotEntry>& logicalSnapshot,
     const std::vector<std::wstring>& canonicalSnapshot,
-    ContinuityGroupAnalysis* analysis
-) {
-    if (
-        targetIdentity == 0 ||
-        targetKey.empty() ||
-        !analysis
-    ) {
+    ContinuityGroupAnalysis* analysis) {
+    if (targetIdentity == 0 || targetKey.empty() || !analysis) {
         return false;
     }
 
-    *analysis =
-        ContinuityGroupAnalysis{};
+    *analysis = ContinuityGroupAnalysis{};
 
     ContinuityIdentityMetadata targetMetadata;
 
-    if (
-        !BuildContinuityIdentityMetadata(
-            targetIdentity,
-            &targetMetadata
-        )
-    ) {
+    if (!BuildContinuityIdentityMetadata(targetIdentity, &targetMetadata)) {
         return false;
     }
     targetMetadata.soleVersionIcon =
@@ -2917,9 +2072,9 @@ bool AnalyzeContinuityGroup(
     }
 
     if (!targetMetadata.guidBacked) {
-        if (FindWindowsAppsGuidAnchorForUid(
-                targetMetadata, targetKey, logicalSnapshot, canonicalSnapshot,
-                analysis)) {
+        if (FindWindowsAppsGuidAnchorForUid(targetMetadata, targetKey,
+                                            logicalSnapshot, canonicalSnapshot,
+                                            analysis)) {
             if (!analysis->ambiguous) {
                 analysis->identities.push_back(targetIdentity);
                 analysis->keys.push_back(targetKey);
@@ -2928,10 +2083,9 @@ bool AnalyzeContinuityGroup(
         }
         std::wstring predecessor;
         bool ambiguous = false;
-        FindWindowsAppsUidCanonicalPredecessor(
-            targetIdentity, targetKey, canonicalSnapshot, &predecessor,
-            &ambiguous
-        );
+        FindWindowsAppsUidCanonicalPredecessor(targetIdentity, targetKey,
+                                               canonicalSnapshot, &predecessor,
+                                               &ambiguous);
         if (ambiguous) {
             analysis->ambiguous = true;
             return true;
@@ -2942,22 +2096,16 @@ bool AnalyzeContinuityGroup(
         std::uint64_t predecessorIdentity = 0;
         std::wstring predecessorKey;
 
-        if (
-            !FindGuidContinuityPredecessorFromRegistry(
-                targetMetadata,
-                targetKey,
-                canonicalSnapshot,
-                &predecessorIdentity,
-                &predecessorKey
-            )
-        ) {
+        if (!FindGuidContinuityPredecessorFromRegistry(
+                targetMetadata, targetKey, canonicalSnapshot,
+                &predecessorIdentity, &predecessorKey)) {
             bool ambiguous = false;
-            if (!FindCachedPackageGuidAnchor(
-                    targetMetadata, targetKey, canonicalSnapshot,
-                    &predecessorKey, &ambiguous) &&
+            if (!FindCachedPackageGuidAnchor(targetMetadata, targetKey,
+                                             canonicalSnapshot, &predecessorKey,
+                                             &ambiguous) &&
                 (ambiguous || !FindWindowsAppsUidCanonicalPredecessor(
-                    targetIdentity, targetKey, canonicalSnapshot,
-                    &predecessorKey, &ambiguous))) {
+                                  targetIdentity, targetKey, canonicalSnapshot,
+                                  &predecessorKey, &ambiguous))) {
                 analysis->ambiguous = ambiguous;
                 return ambiguous;
             }
@@ -2966,7 +2114,8 @@ bool AnalyzeContinuityGroup(
                 if (entry.key == predecessorKey) {
                     ContinuityIdentityMetadata candidate;
                     if (!entry.unique || predecessorIdentity != 0 ||
-                        !BuildContinuityIdentityMetadata(entry.identity, &candidate) ||
+                        !BuildContinuityIdentityMetadata(entry.identity,
+                                                         &candidate) ||
                         !ContinuityIdentityMatches(targetMetadata, candidate)) {
                         analysis->ambiguous = true;
                         return true;
@@ -2988,11 +2137,8 @@ bool AnalyzeContinuityGroup(
         }
 
         const bool targetKnown =
-            std::find(
-                canonicalSnapshot.begin(),
-                canonicalSnapshot.end(),
-                targetKey
-            ) != canonicalSnapshot.end();
+            std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                      targetKey) != canonicalSnapshot.end();
 
         TOR_LOG(
             L"TRAY_ORDER_LOCK_GUID_CONTINUITY_PREDECESSOR "
@@ -3001,45 +2147,31 @@ bool AnalyzeContinuityGroup(
             L"predecessorIdentity=%llu "
             L"predecessorKey=\"%s\" "
             L"targetKey=\"%s\"",
-            static_cast<unsigned long long>(
-                targetIdentity
-            ),
-            targetKnown
-                ? 1
-                : 0,
-            static_cast<unsigned long long>(
-                predecessorIdentity
-            ),
-            predecessorKey.c_str(),
-            targetKey.c_str()
-        );
+            static_cast<unsigned long long>(targetIdentity),
+            targetKnown ? 1 : 0,
+            static_cast<unsigned long long>(predecessorIdentity),
+            predecessorKey.c_str(), targetKey.c_str());
 
         // targetKnown can be true after an earlier new-icon
         // place-at-end adoption. The registry predecessor is still
         // authoritative for continuity migration in that case.
-        analysis->identities.push_back(
-            targetIdentity
-        );
+        analysis->identities.push_back(targetIdentity);
 
-        analysis->keys.push_back(
-            targetKey
-        );
+        analysis->keys.push_back(targetKey);
 
-        analysis->identities.push_back(
-            predecessorIdentity
-        );
+        analysis->identities.push_back(predecessorIdentity);
 
-        analysis->keys.push_back(
-            predecessorKey
-        );
-        analysis->metadataConfirmed = analysis->metadataConfirmed ||
-            predecessorIdentity != 0 || predecessorKey.compare(0, 5, L"guid:") == 0;
-    }
-    else if (!BuildWindowsAppsGuidContinuityPath(
-                 QueryStringValue(MakeTrayEntrySubkey(targetIdentity),
-                                  L"ExecutablePath"), nullptr).empty() &&
-             std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
-                       targetKey) == canonicalSnapshot.end()) {
+        analysis->keys.push_back(predecessorKey);
+        analysis->metadataConfirmed =
+            analysis->metadataConfirmed || predecessorIdentity != 0 ||
+            predecessorKey.compare(0, 5, L"guid:") == 0;
+    } else if (!BuildWindowsAppsGuidContinuityPath(
+                    QueryStringValue(MakeTrayEntrySubkey(targetIdentity),
+                                     L"ExecutablePath"),
+                    nullptr)
+                    .empty() &&
+               std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                         targetKey) == canonicalSnapshot.end()) {
         std::wstring predecessor;
         if (!FindWindowsAppsUidCanonicalPredecessor(
                 targetIdentity, targetKey, canonicalSnapshot, &predecessor)) {
@@ -3062,7 +2194,8 @@ bool AnalyzeContinuityGroup(
             }
             if (entry.key == predecessor) {
                 ContinuityIdentityMetadata candidate;
-                if (BuildContinuityIdentityMetadata(entry.identity, &candidate) &&
+                if (BuildContinuityIdentityMetadata(entry.identity,
+                                                    &candidate) &&
                     ContinuityIdentityMatches(targetMetadata, candidate)) {
                     predecessorMatches++;
                     predecessorIdentity = entry.identity;
@@ -3074,65 +2207,42 @@ bool AnalyzeContinuityGroup(
         if (!predecessorSeen) {
             ContinuityIdentityMetadata cached;
             cachedPredecessor = LoadPackageIdentity(predecessor, &cached);
-            if (cachedPredecessor && ContinuityIdentityMatches(targetMetadata, cached)) {
+            if (cachedPredecessor &&
+                ContinuityIdentityMatches(targetMetadata, cached)) {
                 predecessorMatches = 1;
                 analysis->metadataConfirmed = true;
             }
         }
         const bool priorKeyOnly = !predecessorSeen && !cachedPredecessor &&
-            !targetMetadata.tooltip.empty();
-        if (targetMatches != 1 ||
-            (predecessorMatches != 1 && !priorKeyOnly)) {
+                                  !targetMetadata.tooltip.empty();
+        if (targetMatches != 1 || (predecessorMatches != 1 && !priorKeyOnly)) {
             analysis->ambiguous = true;
             return true;
         }
         analysis->identities = {targetIdentity, predecessorIdentity};
         analysis->keys = {targetKey, predecessor};
-    }
-    else {
+    } else {
         unsigned int targetMatches = 0;
 
-        for (
-            const LogicalSnapshotEntry& entry :
-            logicalSnapshot
-        ) {
-            if (
-                !entry.unique ||
-                entry.key.empty()
-            ) {
+        for (const LogicalSnapshotEntry& entry : logicalSnapshot) {
+            if (!entry.unique || entry.key.empty()) {
                 continue;
             }
 
             ContinuityIdentityMetadata candidateMetadata;
 
-            if (
-                !BuildContinuityIdentityMetadata(
-                    entry.identity,
-                    &candidateMetadata
-                ) ||
+            if (!BuildContinuityIdentityMetadata(entry.identity,
+                                                 &candidateMetadata) ||
                 candidateMetadata.guidBacked != targetMetadata.guidBacked ||
-                !ContinuityIdentityMatches(
-                    targetMetadata,
-                    candidateMetadata
-                )
-            ) {
+                !ContinuityIdentityMatches(targetMetadata, candidateMetadata)) {
                 continue;
             }
 
-            analysis->identities.push_back(
-                entry.identity
-            );
+            analysis->identities.push_back(entry.identity);
 
-            analysis->keys.push_back(
-                entry.key
-            );
+            analysis->keys.push_back(entry.key);
 
-            if (
-                entry.identity ==
-                    targetIdentity &&
-                entry.key ==
-                    targetKey
-            ) {
+            if (entry.identity == targetIdentity && entry.key == targetKey) {
                 targetMatches++;
             }
         }
@@ -3143,200 +2253,116 @@ bool AnalyzeContinuityGroup(
             if (FindWindowsAppsUidCanonicalPredecessor(
                     targetIdentity, targetKey, canonicalSnapshot,
                     &predecessorKey) ||
-                FindVolatileUidPredecessor(
-                    targetIdentity, targetKey, canonicalSnapshot,
-                    &predecessorKey)) {
+                FindVolatileUidPredecessor(targetIdentity, targetKey,
+                                           canonicalSnapshot,
+                                           &predecessorKey)) {
                 analysis->identities.push_back(0);
                 analysis->keys.push_back(predecessorKey);
             }
         }
 
-        if (
-            targetMatches != 1 ||
-            analysis->keys.size() < 2
-        ) {
+        if (targetMatches != 1 || analysis->keys.size() < 2) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_CONTINUITY_NO_CANDIDATE "
                 L"reason=\"uid-no-unique-peer\" "
                 L"windowsIdentity=%llu targetMatches=%u "
                 L"matchingEntries=%llu targetKey=\"%s\"",
-                static_cast<unsigned long long>(targetIdentity),
-                targetMatches,
+                static_cast<unsigned long long>(targetIdentity), targetMatches,
                 static_cast<unsigned long long>(analysis->keys.size()),
-                targetKey.c_str()
-            );
-            *analysis =
-                ContinuityGroupAnalysis{};
+                targetKey.c_str());
+            *analysis = ContinuityGroupAnalysis{};
 
             return false;
         }
     }
 
-    analysis->earliestCanonicalIndex =
-        canonicalSnapshot.size();
+    analysis->earliestCanonicalIndex = canonicalSnapshot.size();
 
-    for (
-        std::size_t index = 0;
-        index < canonicalSnapshot.size();
-        index++
-    ) {
+    for (std::size_t index = 0; index < canonicalSnapshot.size(); index++) {
         const auto groupKey =
-            std::find(
-                analysis->keys.begin(),
-                analysis->keys.end(),
-                canonicalSnapshot[index]
-            );
+            std::find(analysis->keys.begin(), analysis->keys.end(),
+                      canonicalSnapshot[index]);
 
-        if (
-            groupKey ==
-            analysis->keys.end()
-        ) {
+        if (groupKey == analysis->keys.end()) {
             continue;
         }
 
         analysis->canonicalMembers++;
 
-        if (
-            index >=
-            analysis->earliestCanonicalIndex
-        ) {
+        if (index >= analysis->earliestCanonicalIndex) {
             continue;
         }
 
-        analysis->earliestCanonicalIndex =
-            index;
+        analysis->earliestCanonicalIndex = index;
 
-        const std::size_t groupIndex =
-            static_cast<std::size_t>(
-                std::distance(
-                    analysis->keys.begin(),
-                    groupKey
-                )
-            );
+        const std::size_t groupIndex = static_cast<std::size_t>(
+            std::distance(analysis->keys.begin(), groupKey));
 
-        analysis->earliestCanonicalKey =
-            analysis->keys[groupIndex];
+        analysis->earliestCanonicalKey = analysis->keys[groupIndex];
 
-        analysis->earliestCanonicalIdentity =
-            analysis->identities[groupIndex];
+        analysis->earliestCanonicalIdentity = analysis->identities[groupIndex];
     }
 
-    return
-        analysis->canonicalMembers != 0;
+    return analysis->canonicalMembers != 0;
 }
-bool ContainsCanonicalKeyLocked(
-    const std::wstring& key
-) {
-    return
-        std::find(
-            g_canonicalOrder.begin(),
-            g_canonicalOrder.end(),
-            key
-        ) !=
-        g_canonicalOrder.end();
+bool ContainsCanonicalKeyLocked(const std::wstring& key) {
+    return std::find(g_canonicalOrder.begin(), g_canonicalOrder.end(), key) !=
+           g_canonicalOrder.end();
 }
 
 std::wstring SerializeCanonicalOrderLocked() {
-    std::wstring serialized =
-        kCanonicalStorageHeader;
+    std::wstring serialized = kCanonicalStorageHeader;
 
-    serialized +=
-        L'\n';
+    serialized += L'\n';
 
-    for (
-        const std::wstring& key :
-        g_canonicalOrder
-    ) {
-        serialized +=
-            key;
+    for (const std::wstring& key : g_canonicalOrder) {
+        serialized += key;
 
-        serialized +=
-            L'\n';
+        serialized += L'\n';
     }
 
     return serialized;
 }
 
-std::uint64_t DiagnosticHashCodeUnit(
-    std::uint64_t hash,
-    std::uint16_t codeUnit
-) {
-    constexpr std::uint64_t kPrime =
-        1099511628211ULL;
+std::uint64_t DiagnosticHashCodeUnit(std::uint64_t hash,
+                                     std::uint16_t codeUnit) {
+    constexpr std::uint64_t kPrime = 1099511628211ULL;
 
-    hash ^=
-        static_cast<std::uint8_t>(
-            codeUnit &
-            0x00FFu
-        );
+    hash ^= static_cast<std::uint8_t>(codeUnit & 0x00FFu);
 
-    hash *=
-        kPrime;
+    hash *= kPrime;
 
-    hash ^=
-        static_cast<std::uint8_t>(
-            (
-                codeUnit >>
-                8
-            ) &
-            0x00FFu
-        );
+    hash ^= static_cast<std::uint8_t>((codeUnit >> 8) & 0x00FFu);
 
-    hash *=
-        kPrime;
+    hash *= kPrime;
 
     return hash;
 }
 
 std::uint64_t DiagnosticCanonicalFingerprint(
-    const std::vector<std::wstring>& order
-) {
-    std::uint64_t hash =
-        14695981039346656037ULL;
+    const std::vector<std::wstring>& order) {
+    std::uint64_t hash = 14695981039346656037ULL;
 
-    for (
-        const std::wstring& key :
-        order
-    ) {
-        for (
-            wchar_t character :
-            key
-        ) {
-            hash =
-                DiagnosticHashCodeUnit(
-                    hash,
-                    static_cast<std::uint16_t>(
-                        character
-                    )
-                );
+    for (const std::wstring& key : order) {
+        for (wchar_t character : key) {
+            hash = DiagnosticHashCodeUnit(
+                hash, static_cast<std::uint16_t>(character));
         }
 
-        hash =
-            DiagnosticHashCodeUnit(
-                hash,
-                static_cast<std::uint16_t>(
-                    L'\n'
-                )
-            );
+        hash = DiagnosticHashCodeUnit(hash, static_cast<std::uint16_t>(L'\n'));
     }
 
     return hash;
 }
 
 bool PersistCanonicalOrderLocked() {
-    const std::wstring serialized =
-        SerializeCanonicalOrderLocked();
+    const std::wstring serialized = SerializeCanonicalOrderLocked();
 
     const std::uint64_t fingerprint =
-        DiagnosticCanonicalFingerprint(
-            g_canonicalOrder
-        );
+        DiagnosticCanonicalFingerprint(g_canonicalOrder);
 
     const BOOL succeeded =
-        Wh_SetStringValue(
-            kCanonicalOrderValueName,
-            serialized.c_str()
-        );
+        Wh_SetStringValue(kCanonicalOrderValueName, serialized.c_str());
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_CANONICAL_WRITE "
@@ -3344,165 +2370,81 @@ bool PersistCanonicalOrderLocked() {
         L"entries=%llu "
         L"fingerprint=%016llX "
         L"chars=%llu",
-        succeeded
-            ? 1
-            : 0,
-        static_cast<unsigned long long>(
-            g_canonicalOrder.size()
-        ),
-        static_cast<unsigned long long>(
-            fingerprint
-        ),
-        static_cast<unsigned long long>(
-            serialized.size()
-        )
-    );
+        succeeded ? 1 : 0,
+        static_cast<unsigned long long>(g_canonicalOrder.size()),
+        static_cast<unsigned long long>(fingerprint),
+        static_cast<unsigned long long>(serialized.size()));
 
-    return
-        succeeded !=
-        FALSE;
+    return succeeded != FALSE;
 }
 
 bool LoadCanonicalOrderLocked() {
-    std::vector<wchar_t> buffer(
-        kMaximumStoredOrderChars,
-        L'\0'
-    );
+    std::vector<wchar_t> buffer(kMaximumStoredOrderChars, L'\0');
 
-    const std::size_t length =
-        Wh_GetStringValue(
-            kCanonicalOrderValueName,
-            buffer.data(),
-            buffer.size()
-        );
+    const std::size_t length = Wh_GetStringValue(kCanonicalOrderValueName,
+                                                 buffer.data(), buffer.size());
 
-    if (
-        length ==
-        0
-    ) {
+    if (length == 0) {
         return false;
     }
 
-    const std::wstring serialized(
-        buffer.data(),
-        length
-    );
+    const std::wstring serialized(buffer.data(), length);
 
     const std::wstring expectedPrefix =
-        std::wstring(
-            kCanonicalStorageHeader
-        ) +
-        L'\n';
+        std::wstring(kCanonicalStorageHeader) + L'\n';
 
-    if (
-        serialized.size() <
-            expectedPrefix.size() ||
-        serialized.compare(
-            0,
-            expectedPrefix.size(),
-            expectedPrefix
-        ) !=
-            0
-    ) {
+    if (serialized.size() < expectedPrefix.size() ||
+        serialized.compare(0, expectedPrefix.size(), expectedPrefix) != 0) {
         return false;
     }
 
     std::vector<std::wstring> loaded;
 
-    std::size_t lineStart =
-        expectedPrefix.size();
+    std::size_t lineStart = expectedPrefix.size();
 
-    while (
-        lineStart <
-        serialized.size()
-    ) {
-        const std::size_t lineEnd =
-            serialized.find(
-                L'\n',
-                lineStart
-            );
+    while (lineStart < serialized.size()) {
+        const std::size_t lineEnd = serialized.find(L'\n', lineStart);
 
         const std::size_t end =
-            lineEnd ==
-                    std::wstring::npos
-                ? serialized.size()
-                : lineEnd;
+            lineEnd == std::wstring::npos ? serialized.size() : lineEnd;
 
-        const std::wstring key =
-            serialized.substr(
-                lineStart,
-                end -
-                    lineStart
-            );
+        const std::wstring key = serialized.substr(lineStart, end - lineStart);
 
-        if (
-            !key.empty() &&
-            std::find(
-                loaded.begin(),
-                loaded.end(),
-                key
-            ) ==
-                loaded.end()
-        ) {
-            loaded.push_back(
-                key
-            );
+        if (!key.empty() &&
+            std::find(loaded.begin(), loaded.end(), key) == loaded.end()) {
+            loaded.push_back(key);
         }
 
-        if (
-            lineEnd ==
-            std::wstring::npos
-        ) {
+        if (lineEnd == std::wstring::npos) {
             break;
         }
 
-        lineStart =
-            lineEnd +
-            1;
+        lineStart = lineEnd + 1;
     }
 
-    if (
-        loaded.empty()
-    ) {
+    if (loaded.empty()) {
         return false;
     }
 
-    g_canonicalOrder =
-        std::move(
-            loaded
-        );
+    g_canonicalOrder = std::move(loaded);
 
     return true;
 }
 
 unsigned int MergeLiveKeysLocked(
-    const std::vector<LogicalSnapshotEntry>& logicalSnapshot
-) {
-    unsigned int added =
-        0;
+    const std::vector<LogicalSnapshotEntry>& logicalSnapshot) {
+    unsigned int added = 0;
 
-    for (
-        const LogicalSnapshotEntry& entry :
-        logicalSnapshot
-    ) {
-        if (
-            !entry.unique ||
-            entry.key.empty()
-        ) {
+    for (const LogicalSnapshotEntry& entry : logicalSnapshot) {
+        if (!entry.unique || entry.key.empty()) {
             continue;
         }
 
-        if (
-            ContainsCanonicalKeyLocked(
-                entry.key
-            )
-        ) {
+        if (ContainsCanonicalKeyLocked(entry.key)) {
             continue;
         }
 
-        g_canonicalOrder.push_back(
-            entry.key
-        );
+        g_canonicalOrder.push_back(entry.key);
 
         added++;
     }
@@ -3513,50 +2455,36 @@ unsigned int MergeLiveKeysLocked(
 unsigned int MergeLoadedLiveKeysLocked(
     const std::vector<LogicalSnapshotEntry>& logicalSnapshot,
     const std::vector<std::wstring>& canonicalBeforeMerge,
-    unsigned int* continuityDeferred
-) {
-    unsigned int added =
-        0;
+    unsigned int* continuityDeferred) {
+    unsigned int added = 0;
 
-    unsigned int deferred =
-        0;
+    unsigned int deferred = 0;
 
-    for (
-        const LogicalSnapshotEntry& entry :
-        logicalSnapshot
-    ) {
-        if (
-            !entry.unique ||
-            entry.key.empty() ||
-            ContainsCanonicalKeyLocked(
-                entry.key
-            )
-        ) {
+    for (const LogicalSnapshotEntry& entry : logicalSnapshot) {
+        if (!entry.unique || entry.key.empty() ||
+            ContainsCanonicalKeyLocked(entry.key)) {
             continue;
         }
 
         ContinuityGroupAnalysis group;
 
         const bool hasGroup =
-            AnalyzeContinuityGroup(
-                entry.identity,
-                entry.key,
-                logicalSnapshot,
-                canonicalBeforeMerge,
-                &group
-            );
+            AnalyzeContinuityGroup(entry.identity, entry.key, logicalSnapshot,
+                                   canonicalBeforeMerge, &group);
         std::wstring possiblePredecessor;
         bool ambiguous = false;
-        const bool hasPossiblePredecessor = !hasGroup &&
-            FindWindowsAppsUidCanonicalPredecessor(
-                entry.identity, entry.key, canonicalBeforeMerge,
-                &possiblePredecessor, &ambiguous
-            );
+        const bool hasPossiblePredecessor =
+            !hasGroup && FindWindowsAppsUidCanonicalPredecessor(
+                             entry.identity, entry.key, canonicalBeforeMerge,
+                             &possiblePredecessor, &ambiguous);
         ContinuityIdentityMetadata metadata;
-        const bool packageMetadataPending = !hasGroup &&
+        const bool packageMetadataPending =
+            !hasGroup &&
             !BuildWindowsAppsGuidContinuityPath(
-                QueryStringValue(MakeTrayEntrySubkey(entry.identity),
-                                 L"ExecutablePath"), nullptr).empty() &&
+                 QueryStringValue(MakeTrayEntrySubkey(entry.identity),
+                                  L"ExecutablePath"),
+                 nullptr)
+                 .empty() &&
             !BuildContinuityIdentityMetadata(entry.identity, &metadata);
 
         if ((hasGroup && (group.ambiguous || group.canonicalMembers != 0)) ||
@@ -3571,123 +2499,79 @@ unsigned int MergeLoadedLiveKeysLocked(
                 L"anchorIndex=%llu "
                 L"targetKey=\"%s\" "
                 L"anchorKey=\"%s\"",
-                static_cast<unsigned long long>(
-                    entry.identity
-                ),
-                static_cast<unsigned long long>(
-                    group.keys.size()
-                ),
+                static_cast<unsigned long long>(entry.identity),
+                static_cast<unsigned long long>(group.keys.size()),
                 group.canonicalMembers,
-                static_cast<unsigned long long>(
-                    group.earliestCanonicalIndex
-                ),
+                static_cast<unsigned long long>(group.earliestCanonicalIndex),
                 entry.key.c_str(),
                 group.earliestCanonicalKey.empty()
                     ? L"<none>"
-                    : group.earliestCanonicalKey.c_str()
-            );
+                    : group.earliestCanonicalKey.c_str());
 
             continue;
         }
 
-        g_canonicalOrder.push_back(
-            entry.key
-        );
+        g_canonicalOrder.push_back(entry.key);
 
         added++;
     }
 
     if (continuityDeferred) {
-        *continuityDeferred =
-            deferred;
+        *continuityDeferred = deferred;
     }
 
     return added;
 }
 void InitializeCanonicalState() {
-    const UIOrderSnapshot snapshot =
-        CaptureUIOrderSnapshot();
+    const UIOrderSnapshot snapshot = CaptureUIOrderSnapshot();
 
-    if (
-        !snapshot.valid
-    ) {
+    if (!snapshot.valid) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_CANONICAL_INIT_SKIPPED "
             L"reason=\"invalid-ui-order\" "
             L"status=%ld",
-            snapshot.status
-        );
+            snapshot.status);
 
         return;
     }
 
-    const std::vector<LogicalSnapshotEntry>
-        logicalSnapshot =
-            BuildLogicalSnapshot(
-                snapshot
-            );
+    const std::vector<LogicalSnapshotEntry> logicalSnapshot =
+        BuildLogicalSnapshot(snapshot);
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
-    const bool loaded =
-        LoadCanonicalOrderLocked();
+    const bool loaded = LoadCanonicalOrderLocked();
 
-    g_canonicalLoadedFromStorage =
-        loaded;
+    g_canonicalLoadedFromStorage = loaded;
 
-    const int savedBaselineSize = Wh_GetIntValue(
-        kLiveBaselineSizeValueName, 0
-    );
+    const int savedBaselineSize = Wh_GetIntValue(kLiveBaselineSizeValueName, 0);
 
     const bool trustedBaseline =
-        loaded &&
-        savedBaselineSize >= 2 &&
-        savedBaselineSize <= 64 &&
-        Wh_GetIntValue(
-            kLiveBaselineTrustedValueName, 0
-        ) == 1;
+        loaded && savedBaselineSize >= 2 && savedBaselineSize <= 64 &&
+        Wh_GetIntValue(kLiveBaselineTrustedValueName, 0) == 1;
 
-    g_liveBaselineTrusted.store(
-        trustedBaseline,
-        std::memory_order_release
-    );
+    g_liveBaselineTrusted.store(trustedBaseline, std::memory_order_release);
 
-    g_liveBaselineActiveInSession.store(
-        trustedBaseline,
-        std::memory_order_release
-    );
+    g_liveBaselineActiveInSession.store(trustedBaseline,
+                                        std::memory_order_release);
 
     g_liveBaselineSize.store(
-        trustedBaseline
-            ? static_cast<unsigned int>(savedBaselineSize)
-            : 0,
-        std::memory_order_release
-    );
+        trustedBaseline ? static_cast<unsigned int>(savedBaselineSize) : 0,
+        std::memory_order_release);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_BASELINE_STATE "
         L"trusted=%d storedLiveSize=%d canonicalEntries=%llu",
-        trustedBaseline ? 1 : 0,
-        savedBaselineSize,
-        static_cast<unsigned long long>(
-            g_canonicalOrder.size()
-        )
-    );
+        trustedBaseline ? 1 : 0, savedBaselineSize,
+        static_cast<unsigned long long>(g_canonicalOrder.size()));
 
-    if (
-        !loaded
-    ) {
+    if (!loaded) {
         g_canonicalOrder.clear();
 
-        MergeLiveKeysLocked(
-            logicalSnapshot
-        );
+        MergeLiveKeysLocked(logicalSnapshot);
 
         const bool persisted =
-            !g_canonicalOrder.empty() &&
-            PersistCanonicalOrderLocked();
+            !g_canonicalOrder.empty() && PersistCanonicalOrderLocked();
 
         TOR_LOG(
             L"TRAY_ORDER_LOCK_CANONICAL_INIT "
@@ -3695,42 +2579,24 @@ void InitializeCanonicalState() {
             L"uiOrderEntries=%llu "
             L"canonicalEntries=%llu "
             L"persisted=%d",
-            static_cast<unsigned long long>(
-                snapshot.entries.size()
-            ),
-            static_cast<unsigned long long>(
-                g_canonicalOrder.size()
-            ),
-            persisted
-                ? 1
-                : 0
-        );
+            static_cast<unsigned long long>(snapshot.entries.size()),
+            static_cast<unsigned long long>(g_canonicalOrder.size()),
+            persisted ? 1 : 0);
 
         return;
     }
 
-    const std::vector<std::wstring> canonicalBeforeMerge =
-        g_canonicalOrder;
+    const std::vector<std::wstring> canonicalBeforeMerge = g_canonicalOrder;
 
-    unsigned int continuityDeferred =
-        0;
+    unsigned int continuityDeferred = 0;
 
-    const unsigned int merged =
-        MergeLoadedLiveKeysLocked(
-            logicalSnapshot,
-            canonicalBeforeMerge,
-            &continuityDeferred
-        );
+    const unsigned int merged = MergeLoadedLiveKeysLocked(
+        logicalSnapshot, canonicalBeforeMerge, &continuityDeferred);
 
-    bool persisted =
-        true;
+    bool persisted = true;
 
-    if (
-        merged !=
-        0
-    ) {
-        persisted =
-            PersistCanonicalOrderLocked();
+    if (merged != 0) {
+        persisted = PersistCanonicalOrderLocked();
     }
 
     TOR_LOG(
@@ -3741,171 +2607,88 @@ void InitializeCanonicalState() {
         L"newLiveKeys=%u "
         L"continuityDeferred=%u "
         L"persisted=%d",
-        static_cast<unsigned long long>(
-            snapshot.entries.size()
-        ),
-        static_cast<unsigned long long>(
-            g_canonicalOrder.size()
-        ),
-        merged,
-        continuityDeferred,
-        persisted
-            ? 1
-            : 0
-    );
+        static_cast<unsigned long long>(snapshot.entries.size()),
+        static_cast<unsigned long long>(g_canonicalOrder.size()), merged,
+        continuityDeferred, persisted ? 1 : 0);
 }
 
-std::vector<std::uint64_t>
-WithoutIdentity(
+std::vector<std::uint64_t> WithoutIdentity(
     const std::vector<std::uint64_t>& values,
-    std::uint64_t identity
-) {
+    std::uint64_t identity) {
     std::vector<std::uint64_t> result;
 
-    result.reserve(
-        values.size()
-    );
+    result.reserve(values.size());
 
-    for (
-        std::uint64_t value :
-        values
-    ) {
-        if (
-            value !=
-            identity
-        ) {
-            result.push_back(
-                value
-            );
+    for (std::uint64_t value : values) {
+        if (value != identity) {
+            result.push_back(value);
         }
     }
 
     return result;
 }
 
-std::uint64_t FindSingleMovedIdentity(
-    const UIOrderSnapshot& before,
-    const UIOrderSnapshot& after
-) {
-    if (
-        !before.valid ||
-        !after.valid ||
-        before.entries.size() !=
-            after.entries.size() ||
-        before.entries ==
-            after.entries
-    ) {
+std::uint64_t FindSingleMovedIdentity(const UIOrderSnapshot& before,
+                                      const UIOrderSnapshot& after) {
+    if (!before.valid || !after.valid ||
+        before.entries.size() != after.entries.size() ||
+        before.entries == after.entries) {
         return 0;
     }
 
-    std::uint64_t selected =
-        0;
+    std::uint64_t selected = 0;
 
-    unsigned int matches =
-        0;
+    unsigned int matches = 0;
 
-    for (
-        std::uint64_t candidate :
-        before.entries
-    ) {
+    for (std::uint64_t candidate : before.entries) {
         const auto beforePosition =
-            std::find(
-                before.entries.begin(),
-                before.entries.end(),
-                candidate
-            );
+            std::find(before.entries.begin(), before.entries.end(), candidate);
 
         const auto afterPosition =
-            std::find(
-                after.entries.begin(),
-                after.entries.end(),
-                candidate
-            );
+            std::find(after.entries.begin(), after.entries.end(), candidate);
 
-        if (
-            afterPosition ==
-            after.entries.end()
-        ) {
+        if (afterPosition == after.entries.end()) {
             return 0;
         }
 
-        if (
-            std::distance(
-                before.entries.begin(),
-                beforePosition
-            ) ==
-            std::distance(
-                after.entries.begin(),
-                afterPosition
-            )
-        ) {
+        if (std::distance(before.entries.begin(), beforePosition) ==
+            std::distance(after.entries.begin(), afterPosition)) {
             continue;
         }
 
-        const std::vector<std::uint64_t>
-            beforeWithout =
-                WithoutIdentity(
-                    before.entries,
-                    candidate
-                );
+        const std::vector<std::uint64_t> beforeWithout =
+            WithoutIdentity(before.entries, candidate);
 
-        const std::vector<std::uint64_t>
-            afterWithout =
-                WithoutIdentity(
-                    after.entries,
-                    candidate
-                );
+        const std::vector<std::uint64_t> afterWithout =
+            WithoutIdentity(after.entries, candidate);
 
-        if (
-            beforeWithout ==
-            afterWithout
-        ) {
-            selected =
-                candidate;
+        if (beforeWithout == afterWithout) {
+            selected = candidate;
 
             matches++;
         }
     }
 
-    return
-        matches ==
-                1
-            ? selected
-            : 0;
+    return matches == 1 ? selected : 0;
 }
 
-const LogicalSnapshotEntry*
-FindLogicalEntry(
+const LogicalSnapshotEntry* FindLogicalEntry(
     const std::vector<LogicalSnapshotEntry>& entries,
-    std::uint64_t identity
-) {
-    for (
-        const LogicalSnapshotEntry& entry :
-        entries
-    ) {
-        if (
-            entry.identity ==
-            identity
-        ) {
-            return
-                &entry;
+    std::uint64_t identity) {
+    for (const LogicalSnapshotEntry& entry : entries) {
+        if (entry.identity == identity) {
+            return &entry;
         }
     }
 
     return nullptr;
 }
 
-void RecordLearningSkip(
-    const wchar_t* reason,
-    std::uint64_t identity,
-    const wchar_t* identitySource
-) {
+void RecordLearningSkip(const wchar_t* reason,
+                        std::uint64_t identity,
+                        const wchar_t* identitySource) {
     const unsigned long long skipped =
-        g_skippedLearningCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_skippedLearningCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MANUAL_LEARN_SKIPPED "
@@ -3913,46 +2696,33 @@ void RecordLearningSkip(
         L"reason=\"%s\" "
         L"identity=%llu "
         L"identitySource=%s",
-        skipped,
-        reason,
-        static_cast<unsigned long long>(
-            identity
-        ),
-        identitySource
-            ? identitySource
-            : L"unknown"
-    );
+        skipped, reason, static_cast<unsigned long long>(identity),
+        identitySource ? identitySource : L"unknown");
 }
 
 // Called only after a user-initiated drag and a complete live mapping.
 // Reassign existing live-key slots; leave dormant canonical entries
 // in place. No Windows UIOrderList writes are performed.
 
-LiveOverflowSnapshot CaptureLiveOverflowSnapshot(
-    void* targetAbi
-);
+LiveOverflowSnapshot CaptureLiveOverflowSnapshot(void* targetAbi);
 
-bool HasSimultaneousContinuityAlias(
-    const ContinuityGroupAnalysis& group,
-    const LiveOverflowSnapshot& live,
-    std::uint64_t targetIdentity
-) {
+bool HasSimultaneousContinuityAlias(const ContinuityGroupAnalysis& group,
+                                    const LiveOverflowSnapshot& live,
+                                    std::uint64_t targetIdentity) {
     for (const LiveOverflowEntry& entry : live.entries) {
         if (entry.mapped && entry.windowsIdentity != targetIdentity &&
             (std::find(group.identities.begin(), group.identities.end(),
                        entry.windowsIdentity) != group.identities.end() ||
-             std::find(group.keys.begin(), group.keys.end(), entry.logicalKey) !=
-                 group.keys.end())) {
+             std::find(group.keys.begin(), group.keys.end(),
+                       entry.logicalKey) != group.keys.end())) {
             return true;
         }
     }
     return false;
 }
 
-bool HasDuplicateLiveIdentity(
-    const LiveOverflowSnapshot& live,
-    std::uint64_t targetIdentity
-) {
+bool HasDuplicateLiveIdentity(const LiveOverflowSnapshot& live,
+                              std::uint64_t targetIdentity) {
     unsigned int matches = 0;
     for (const LiveOverflowEntry& entry : live.entries) {
         if (entry.mapped && entry.windowsIdentity == targetIdentity &&
@@ -3963,154 +2733,87 @@ bool HasDuplicateLiveIdentity(
     return false;
 }
 
-bool TryRebaseCanonicalLiveOrderLocked(
-    const LiveOverflowSnapshot& live,
-    const std::wstring& movedKey,
-    int location,
-    unsigned int requestedIndex,
-    unsigned int* changedSlots
-) {
+bool TryRebaseCanonicalLiveOrderLocked(const LiveOverflowSnapshot& live,
+                                       const std::wstring& movedKey,
+                                       int location,
+                                       unsigned int requestedIndex,
+                                       unsigned int* changedSlots) {
     if (changedSlots) {
         *changedSlots = 0;
     }
 
     constexpr unsigned int kMaxLiveBaselineSize = 64;
 
-    if (
-        location != kOverflowLocation ||
-        !live.valid ||
-        live.size < 2 ||
-        live.size > kMaxLiveBaselineSize ||
-        live.entries.size() != live.size ||
-        live.mappedEntries != live.size
-    ) {
+    if (location != kOverflowLocation || !live.valid || live.size < 2 ||
+        live.size > kMaxLiveBaselineSize || live.entries.size() != live.size ||
+        live.mappedEntries != live.size) {
         return false;
     }
 
     std::vector<std::size_t> slots;
 
-    std::vector<ContinuityIdentityMetadata> metadata(
-        live.size
-    );
+    std::vector<ContinuityIdentityMetadata> metadata(live.size);
 
-    std::vector<bool> metadataValid(
-        live.size, false
-    );
+    std::vector<bool> metadataValid(live.size, false);
 
     unsigned int targetCount = 0;
     unsigned int movedIndex = 0;
 
-    for (
-        unsigned int index = 0;
-        index < live.size;
-        ++index
-    ) {
-        const LiveOverflowEntry& entry =
-            live.entries[index];
+    for (unsigned int index = 0; index < live.size; ++index) {
+        const LiveOverflowEntry& entry = live.entries[index];
 
-        if (
-            !entry.mapped ||
-            !entry.uniqueLogical ||
-            entry.logicalKey.empty() ||
-            std::count(
-                g_canonicalOrder.begin(),
-                g_canonicalOrder.end(),
-                entry.logicalKey
-            ) != 1
-        ) {
+        if (!entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty() ||
+            std::count(g_canonicalOrder.begin(), g_canonicalOrder.end(),
+                       entry.logicalKey) != 1) {
             return false;
         }
 
         const auto canonicalIt = std::find(
-            g_canonicalOrder.begin(),
-            g_canonicalOrder.end(),
-            entry.logicalKey
-        );
+            g_canonicalOrder.begin(), g_canonicalOrder.end(), entry.logicalKey);
 
-        slots.push_back(
-            static_cast<std::size_t>(
-                std::distance(
-                    g_canonicalOrder.begin(),
-                    canonicalIt
-                )
-            )
-        );
+        slots.push_back(static_cast<std::size_t>(
+            std::distance(g_canonicalOrder.begin(), canonicalIt)));
 
         if (entry.logicalKey == movedKey) {
             targetCount++;
             movedIndex = index;
         }
 
-        metadataValid[index] =
-            BuildContinuityIdentityMetadata(
-                entry.windowsIdentity,
-                &metadata[index]
-            );
+        metadataValid[index] = BuildContinuityIdentityMetadata(
+            entry.windowsIdentity, &metadata[index]);
     }
 
-    if (
-        targetCount != 1 ||
-        movedIndex != requestedIndex
-    ) {
+    if (targetCount != 1 || movedIndex != requestedIndex) {
         return false;
     }
 
     // Do not establish a baseline from two simultaneously live
     // no-GUID registrations with matching continuity metadata.
 
-    for (
-        unsigned int i = 0;
-        i < live.size;
-        ++i
-    ) {
+    for (unsigned int i = 0; i < live.size; ++i) {
         if (!metadataValid[i]) {
             continue;
         }
 
-        for (
-            unsigned int j = i + 1;
-            j < live.size;
-            ++j
-        ) {
-            if (
-                metadataValid[j] &&
-                ContinuityIdentityMatches(
-                    metadata[i],
-                    metadata[j]
-                )
-            ) {
+        for (unsigned int j = i + 1; j < live.size; ++j) {
+            if (metadataValid[j] &&
+                ContinuityIdentityMatches(metadata[i], metadata[j])) {
                 return false;
             }
         }
     }
 
-    std::sort(
-        slots.begin(),
-        slots.end()
-    );
+    std::sort(slots.begin(), slots.end());
 
-    if (
-        std::adjacent_find(
-            slots.begin(),
-            slots.end()
-        ) != slots.end()
-    ) {
+    if (std::adjacent_find(slots.begin(), slots.end()) != slots.end()) {
         return false;
     }
 
     unsigned int changed = 0;
 
-    for (
-        unsigned int i = 0;
-        i < live.size;
-        ++i
-    ) {
-        if (
-            g_canonicalOrder[slots[i]] !=
-            live.entries[i].logicalKey
-        ) {
-            g_canonicalOrder[slots[i]] =
-                live.entries[i].logicalKey;
+    for (unsigned int i = 0; i < live.size; ++i) {
+        if (g_canonicalOrder[slots[i]] != live.entries[i].logicalKey) {
+            g_canonicalOrder[slots[i]] = live.entries[i].logicalKey;
 
             changed++;
         }
@@ -4122,48 +2825,26 @@ bool TryRebaseCanonicalLiveOrderLocked(
 
     return true;
 }
-void LearnManualMove(
-    const UIOrderSnapshot& after,
-    std::uint64_t movedIdentity,
-    const wchar_t* identitySource,
-    int location,
-    unsigned int requestedIndex
-) {
-    if (
-        movedIdentity ==
-        0
-    ) {
-        RecordLearningSkip(
-            L"moved-identity-not-resolved",
-            0,
-            identitySource
-        );
+void LearnManualMove(const UIOrderSnapshot& after,
+                     std::uint64_t movedIdentity,
+                     const wchar_t* identitySource,
+                     int location,
+                     unsigned int requestedIndex) {
+    if (movedIdentity == 0) {
+        RecordLearningSkip(L"moved-identity-not-resolved", 0, identitySource);
 
         return;
     }
 
-    const std::vector<LogicalSnapshotEntry>
-        logicalAfter =
-            BuildLogicalSnapshot(
-                after
-            );
+    const std::vector<LogicalSnapshotEntry> logicalAfter =
+        BuildLogicalSnapshot(after);
 
     const LogicalSnapshotEntry* movedEntry =
-        FindLogicalEntry(
-            logicalAfter,
-            movedIdentity
-        );
+        FindLogicalEntry(logicalAfter, movedIdentity);
 
-    if (
-        !movedEntry ||
-        !movedEntry->unique ||
-        movedEntry->key.empty()
-    ) {
-        RecordLearningSkip(
-            L"logical-identity-not-unique",
-            movedIdentity,
-            identitySource
-        );
+    if (!movedEntry || !movedEntry->unique || movedEntry->key.empty()) {
+        RecordLearningSkip(L"logical-identity-not-unique", movedIdentity,
+                           identitySource);
 
         return;
     }
@@ -4171,12 +2852,9 @@ void LearnManualMove(
     std::vector<std::wstring> canonicalForContinuity;
 
     {
-        std::lock_guard<std::mutex> continuityLock(
-            g_canonicalMutex
-        );
+        std::lock_guard<std::mutex> continuityLock(g_canonicalMutex);
 
-        canonicalForContinuity =
-            g_canonicalOrder;
+        canonicalForContinuity = g_canonicalOrder;
     }
 
     ContinuityGroupAnalysis manualContinuityGroup;
@@ -4192,66 +2870,38 @@ void LearnManualMove(
     }
 
     const bool hasManualContinuityGroup =
-        AnalyzeContinuityGroup(
-            movedIdentity,
-            movedEntry->key,
-            logicalAfter,
-            canonicalForContinuity,
-            &manualContinuityGroup
-        ) && !manualContinuityGroup.ambiguous && liveAfterManual.valid &&
+        AnalyzeContinuityGroup(movedIdentity, movedEntry->key, logicalAfter,
+                               canonicalForContinuity,
+                               &manualContinuityGroup) &&
+        !manualContinuityGroup.ambiguous && liveAfterManual.valid &&
         liveAfterManual.mappedEntries == liveAfterManual.size &&
-        !HasSimultaneousContinuityAlias(
-            manualContinuityGroup, liveAfterManual, movedIdentity
-        );
+        !HasSimultaneousContinuityAlias(manualContinuityGroup, liveAfterManual,
+                                        movedIdentity);
 
-    auto IsManualContinuityAlias =
-        [&](const LogicalSnapshotEntry& candidate) {
-            if (
-                !hasManualContinuityGroup ||
-                candidate.identity ==
-                    movedIdentity
-            ) {
-                return false;
-            }
+    auto IsManualContinuityAlias = [&](const LogicalSnapshotEntry& candidate) {
+        if (!hasManualContinuityGroup || candidate.identity == movedIdentity) {
+            return false;
+        }
 
-            return
-                std::find(
-                    manualContinuityGroup.identities.begin(),
-                    manualContinuityGroup.identities.end(),
-                    candidate.identity
-                ) !=
-                manualContinuityGroup.identities.end();
-        };
+        return std::find(manualContinuityGroup.identities.begin(),
+                         manualContinuityGroup.identities.end(),
+                         candidate.identity) !=
+               manualContinuityGroup.identities.end();
+    };
 
-    std::size_t movedIndex =
-        logicalAfter.size();
+    std::size_t movedIndex = logicalAfter.size();
 
-    for (
-        std::size_t index = 0;
-        index <
-            logicalAfter.size();
-        index++
-    ) {
-        if (
-            logicalAfter[index].identity ==
-            movedIdentity
-        ) {
-            movedIndex =
-                index;
+    for (std::size_t index = 0; index < logicalAfter.size(); index++) {
+        if (logicalAfter[index].identity == movedIdentity) {
+            movedIndex = index;
 
             break;
         }
     }
 
-    if (
-        movedIndex ==
-        logicalAfter.size()
-    ) {
-        RecordLearningSkip(
-            L"moved-identity-not-in-logical-snapshot",
-            movedIdentity,
-            identitySource
-        );
+    if (movedIndex == logicalAfter.size()) {
+        RecordLearningSkip(L"moved-identity-not-in-logical-snapshot",
+                           movedIdentity, identitySource);
 
         return;
     }
@@ -4259,326 +2909,164 @@ void LearnManualMove(
     std::wstring precedingKey;
     std::wstring followingKey;
 
-    for (
-        std::size_t index = movedIndex;
-        index >
-            0;
-        index--
-    ) {
-        const LogicalSnapshotEntry& candidate =
-            logicalAfter[
-                index -
-                1
-            ];
+    for (std::size_t index = movedIndex; index > 0; index--) {
+        const LogicalSnapshotEntry& candidate = logicalAfter[index - 1];
 
-        if (
-            candidate.unique &&
-            !candidate.key.empty() &&
-            !IsManualContinuityAlias(
-                candidate
-            )
-        ) {
-            precedingKey =
-                candidate.key;
+        if (candidate.unique && !candidate.key.empty() &&
+            !IsManualContinuityAlias(candidate)) {
+            precedingKey = candidate.key;
 
             break;
         }
     }
 
-    for (
-        std::size_t index =
-            movedIndex +
-            1;
-        index <
-            logicalAfter.size();
-        index++
-    ) {
-        const LogicalSnapshotEntry& candidate =
-            logicalAfter[index];
+    for (std::size_t index = movedIndex + 1; index < logicalAfter.size();
+         index++) {
+        const LogicalSnapshotEntry& candidate = logicalAfter[index];
 
-        if (
-            candidate.unique &&
-            !candidate.key.empty() &&
-            !IsManualContinuityAlias(
-                candidate
-            )
-        ) {
-            followingKey =
-                candidate.key;
+        if (candidate.unique && !candidate.key.empty() &&
+            !IsManualContinuityAlias(candidate)) {
+            followingKey = candidate.key;
 
             break;
         }
     }
 
-    if (
-        precedingKey.empty() &&
-        followingKey.empty()
-    ) {
-        RecordLearningSkip(
-            L"no-reliable-logical-neighbor",
-            movedIdentity,
-            identitySource
-        );
+    if (precedingKey.empty() && followingKey.empty()) {
+        RecordLearningSkip(L"no-reliable-logical-neighbor", movedIdentity,
+                           identitySource);
 
         return;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
-    const std::vector<std::wstring> canonicalBeforeOrder =
-        g_canonicalOrder;
+    const std::vector<std::wstring> canonicalBeforeOrder = g_canonicalOrder;
 
     const std::uint64_t canonicalBeforeFingerprint =
-        DiagnosticCanonicalFingerprint(
-            g_canonicalOrder
-        );
+        DiagnosticCanonicalFingerprint(g_canonicalOrder);
 
-    std::size_t targetCanonicalIndexBefore =
-        g_canonicalOrder.size();
+    std::size_t targetCanonicalIndexBefore = g_canonicalOrder.size();
 
-    const auto targetBeforeIterator =
-        std::find(
-            g_canonicalOrder.begin(),
-            g_canonicalOrder.end(),
-            movedEntry->key
-        );
+    const auto targetBeforeIterator = std::find(
+        g_canonicalOrder.begin(), g_canonicalOrder.end(), movedEntry->key);
 
-    if (
-        targetBeforeIterator !=
-        g_canonicalOrder.end()
-    ) {
-        targetCanonicalIndexBefore =
-            static_cast<std::size_t>(
-                std::distance(
-                    g_canonicalOrder.begin(),
-                    targetBeforeIterator
-                )
-            );
+    if (targetBeforeIterator != g_canonicalOrder.end()) {
+        targetCanonicalIndexBefore = static_cast<std::size_t>(
+            std::distance(g_canonicalOrder.begin(), targetBeforeIterator));
     }
 
-    unsigned int continuityAliasesRemoved =
-        0;
+    unsigned int continuityAliasesRemoved = 0;
 
     if (hasManualContinuityGroup) {
-        for (
-            const std::wstring& aliasKey :
-            manualContinuityGroup.keys
-        ) {
-            if (
-                aliasKey ==
-                movedEntry->key
-            ) {
+        for (const std::wstring& aliasKey : manualContinuityGroup.keys) {
+            if (aliasKey == movedEntry->key) {
                 continue;
             }
 
-            const std::size_t beforeSize =
-                g_canonicalOrder.size();
+            const std::size_t beforeSize = g_canonicalOrder.size();
 
             g_canonicalOrder.erase(
-                std::remove(
-                    g_canonicalOrder.begin(),
-                    g_canonicalOrder.end(),
-                    aliasKey
-                ),
-                g_canonicalOrder.end()
-            );
+                std::remove(g_canonicalOrder.begin(), g_canonicalOrder.end(),
+                            aliasKey),
+                g_canonicalOrder.end());
 
             continuityAliasesRemoved +=
-                static_cast<unsigned int>(
-                    beforeSize -
-                    g_canonicalOrder.size()
-                );
+                static_cast<unsigned int>(beforeSize - g_canonicalOrder.size());
         }
     }
 
-    unsigned int mergedKeys =
-        0;
+    unsigned int mergedKeys = 0;
 
-    for (
-        const LogicalSnapshotEntry& entry :
-        logicalAfter
-    ) {
-        if (
-            !entry.unique ||
-            entry.key.empty()
-        ) {
+    for (const LogicalSnapshotEntry& entry : logicalAfter) {
+        if (!entry.unique || entry.key.empty()) {
             continue;
         }
 
-        if (
-            hasManualContinuityGroup &&
-            entry.key !=
-                movedEntry->key &&
-            ContinuityGroupContainsKey(
-                manualContinuityGroup,
-                entry.key
-            )
-        ) {
+        if (hasManualContinuityGroup && entry.key != movedEntry->key &&
+            ContinuityGroupContainsKey(manualContinuityGroup, entry.key)) {
             continue;
         }
 
-        if (
-            ContainsCanonicalKeyLocked(
-                entry.key
-            )
-        ) {
+        if (ContainsCanonicalKeyLocked(entry.key)) {
             continue;
         }
 
-        g_canonicalOrder.push_back(
-            entry.key
-        );
+        g_canonicalOrder.push_back(entry.key);
 
         mergedKeys++;
     }
 
-    std::size_t precedingCanonicalIndex =
-        g_canonicalOrder.size();
+    std::size_t precedingCanonicalIndex = g_canonicalOrder.size();
 
-    std::size_t followingCanonicalIndex =
-        g_canonicalOrder.size();
+    std::size_t followingCanonicalIndex = g_canonicalOrder.size();
 
     if (!precedingKey.empty()) {
-        const auto precedingCanonicalIterator =
-            std::find(
-                g_canonicalOrder.begin(),
-                g_canonicalOrder.end(),
-                precedingKey
-            );
+        const auto precedingCanonicalIterator = std::find(
+            g_canonicalOrder.begin(), g_canonicalOrder.end(), precedingKey);
 
-        if (
-            precedingCanonicalIterator !=
-            g_canonicalOrder.end()
-        ) {
-            precedingCanonicalIndex =
-                static_cast<std::size_t>(
-                    std::distance(
-                        g_canonicalOrder.begin(),
-                        precedingCanonicalIterator
-                    )
-                );
+        if (precedingCanonicalIterator != g_canonicalOrder.end()) {
+            precedingCanonicalIndex = static_cast<std::size_t>(std::distance(
+                g_canonicalOrder.begin(), precedingCanonicalIterator));
         }
     }
 
     if (!followingKey.empty()) {
-        const auto followingCanonicalIterator =
-            std::find(
-                g_canonicalOrder.begin(),
-                g_canonicalOrder.end(),
-                followingKey
-            );
+        const auto followingCanonicalIterator = std::find(
+            g_canonicalOrder.begin(), g_canonicalOrder.end(), followingKey);
 
-        if (
-            followingCanonicalIterator !=
-            g_canonicalOrder.end()
-        ) {
-            followingCanonicalIndex =
-                static_cast<std::size_t>(
-                    std::distance(
-                        g_canonicalOrder.begin(),
-                        followingCanonicalIterator
-                    )
-                );
+        if (followingCanonicalIterator != g_canonicalOrder.end()) {
+            followingCanonicalIndex = static_cast<std::size_t>(std::distance(
+                g_canonicalOrder.begin(), followingCanonicalIterator));
         }
     }
 
-    auto movedIterator =
-        std::find(
-            g_canonicalOrder.begin(),
-            g_canonicalOrder.end(),
-            movedEntry->key
-        );
+    auto movedIterator = std::find(g_canonicalOrder.begin(),
+                                   g_canonicalOrder.end(), movedEntry->key);
 
-    if (
-        movedIterator !=
-        g_canonicalOrder.end()
-    ) {
-        g_canonicalOrder.erase(
-            movedIterator
-        );
+    if (movedIterator != g_canonicalOrder.end()) {
+        g_canonicalOrder.erase(movedIterator);
     }
 
-    bool relationApplied =
-        false;
+    bool relationApplied = false;
 
-    if (
-        !precedingKey.empty()
-    ) {
-        auto precedingIterator =
-            std::find(
-                g_canonicalOrder.begin(),
-                g_canonicalOrder.end(),
-                precedingKey
-            );
+    if (!precedingKey.empty()) {
+        auto precedingIterator = std::find(
+            g_canonicalOrder.begin(), g_canonicalOrder.end(), precedingKey);
 
-        if (
-            precedingIterator !=
-            g_canonicalOrder.end()
-        ) {
-            g_canonicalOrder.insert(
-                std::next(
-                    precedingIterator
-                ),
-                movedEntry->key
-            );
+        if (precedingIterator != g_canonicalOrder.end()) {
+            g_canonicalOrder.insert(std::next(precedingIterator),
+                                    movedEntry->key);
 
-            relationApplied =
-                true;
+            relationApplied = true;
         }
     }
 
-    if (
-        !relationApplied &&
-        !followingKey.empty()
-    ) {
-        auto followingIterator =
-            std::find(
-                g_canonicalOrder.begin(),
-                g_canonicalOrder.end(),
-                followingKey
-            );
+    if (!relationApplied && !followingKey.empty()) {
+        auto followingIterator = std::find(
+            g_canonicalOrder.begin(), g_canonicalOrder.end(), followingKey);
 
-        if (
-            followingIterator !=
-            g_canonicalOrder.end()
-        ) {
-            g_canonicalOrder.insert(
-                followingIterator,
-                movedEntry->key
-            );
+        if (followingIterator != g_canonicalOrder.end()) {
+            g_canonicalOrder.insert(followingIterator, movedEntry->key);
 
-            relationApplied =
-                true;
+            relationApplied = true;
         }
     }
 
-    if (
-        !relationApplied
-    ) {
-        g_canonicalOrder =
-            canonicalBeforeOrder;
+    if (!relationApplied) {
+        g_canonicalOrder = canonicalBeforeOrder;
 
-        RecordLearningSkip(
-            L"canonical-neighbor-not-found",
-            movedIdentity,
-            identitySource
-        );
+        RecordLearningSkip(L"canonical-neighbor-not-found", movedIdentity,
+                           identitySource);
 
         return;
     }
 
     unsigned int rebasedSlots = 0;
 
-    const bool liveRebased =
-        TryRebaseCanonicalLiveOrderLocked(
-            liveAfterManual,
-            movedEntry->key,
-            location,
-            requestedIndex,
-            &rebasedSlots
-        );
+    const bool liveRebased = TryRebaseCanonicalLiveOrderLocked(
+        liveAfterManual, movedEntry->key, location, requestedIndex,
+        &rebasedSlots);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MANUAL_CONTINUITY_CONTEXT "
@@ -4586,69 +3074,41 @@ void LearnManualMove(
         L"groupMembers=%llu "
         L"aliasesRemoved=%u "
         L"mergedKeys=%u",
-        hasManualContinuityGroup
-            ? 1
-            : 0,
+        hasManualContinuityGroup ? 1 : 0,
         static_cast<unsigned long long>(
-            hasManualContinuityGroup
-                ? manualContinuityGroup.keys.size()
-                : 0
-        ),
-        continuityAliasesRemoved,
-        mergedKeys
-    );
+            hasManualContinuityGroup ? manualContinuityGroup.keys.size() : 0),
+        continuityAliasesRemoved, mergedKeys);
 
     // A changed canonical order must not retain its old trust marker.
 
     const bool baselineWasActive =
-        g_liveBaselineActiveInSession.load(
-            std::memory_order_acquire
-        );
+        g_liveBaselineActiveInSession.load(std::memory_order_acquire);
 
     const bool baselineInvalidated =
-        Wh_SetIntValue(
-            kLiveBaselineTrustedValueName, 0
-        ) != FALSE;
+        Wh_SetIntValue(kLiveBaselineTrustedValueName, 0) != FALSE;
 
-    g_liveBaselineTrusted.store(
-        false,
-        std::memory_order_release
-    );
+    g_liveBaselineTrusted.store(false, std::memory_order_release);
 
-    g_liveBaselineActiveInSession.store(
-        false,
-        std::memory_order_release
-    );
+    g_liveBaselineActiveInSession.store(false, std::memory_order_release);
 
-    g_liveBaselineSize.store(
-        0,
-        std::memory_order_release
-    );
+    g_liveBaselineSize.store(0, std::memory_order_release);
 
     if (!baselineInvalidated) {
         g_canonicalOrder = canonicalBeforeOrder;
 
-        RecordLearningSkip(
-            L"live-baseline-invalidation-failed",
-            movedIdentity,
-            identitySource
-        );
+        RecordLearningSkip(L"live-baseline-invalidation-failed", movedIdentity,
+                           identitySource);
 
         return;
     }
 
-    const bool persisted =
-        PersistCanonicalOrderLocked();
+    const bool persisted = PersistCanonicalOrderLocked();
 
     if (!persisted) {
-        g_canonicalOrder =
-            canonicalBeforeOrder;
+        g_canonicalOrder = canonicalBeforeOrder;
 
-        RecordLearningSkip(
-            L"canonical-persist-failed",
-            movedIdentity,
-            identitySource
-        );
+        RecordLearningSkip(L"canonical-persist-failed", movedIdentity,
+                           identitySource);
 
         return;
     }
@@ -4657,34 +3117,21 @@ void LearnManualMove(
 
     if (liveRebased) {
         const bool sizePersisted =
-            Wh_SetIntValue(
-                kLiveBaselineSizeValueName,
-                static_cast<int>(
-                    liveAfterManual.size
-                )
-            ) != FALSE;
+            Wh_SetIntValue(kLiveBaselineSizeValueName,
+                           static_cast<int>(liveAfterManual.size)) != FALSE;
 
         baselinePersisted =
             sizePersisted &&
-            Wh_SetIntValue(
-                kLiveBaselineTrustedValueName, 1
-            ) != FALSE;
+            Wh_SetIntValue(kLiveBaselineTrustedValueName, 1) != FALSE;
 
         if (baselinePersisted) {
-            g_liveBaselineSize.store(
-                liveAfterManual.size,
-                std::memory_order_release
-            );
+            g_liveBaselineSize.store(liveAfterManual.size,
+                                     std::memory_order_release);
 
-            g_liveBaselineTrusted.store(
-                true,
-                std::memory_order_release
-            );
+            g_liveBaselineTrusted.store(true, std::memory_order_release);
 
-            g_liveBaselineActiveInSession.store(
-                baselineWasActive,
-                std::memory_order_release
-            );
+            g_liveBaselineActiveInSession.store(baselineWasActive,
+                                                std::memory_order_release);
         }
     }
 
@@ -4693,49 +3140,25 @@ void LearnManualMove(
         L"applied=%d trusted=%d changedSlots=%u "
         L"liveValid=%d liveSize=%u liveMapped=%u "
         L"requestedIndex=%u",
-        liveRebased ? 1 : 0,
-        baselinePersisted ? 1 : 0,
-        rebasedSlots,
-        liveAfterManual.valid ? 1 : 0,
-        liveAfterManual.size,
-        liveAfterManual.mappedEntries,
-        requestedIndex
-    );
+        liveRebased ? 1 : 0, baselinePersisted ? 1 : 0, rebasedSlots,
+        liveAfterManual.valid ? 1 : 0, liveAfterManual.size,
+        liveAfterManual.mappedEntries, requestedIndex);
 
     const std::uint64_t canonicalAfterFingerprint =
-        DiagnosticCanonicalFingerprint(
-            g_canonicalOrder
-        );
+        DiagnosticCanonicalFingerprint(g_canonicalOrder);
 
-    std::size_t targetCanonicalIndexAfter =
-        g_canonicalOrder.size();
+    std::size_t targetCanonicalIndexAfter = g_canonicalOrder.size();
 
-    const auto targetAfterIterator =
-        std::find(
-            g_canonicalOrder.begin(),
-            g_canonicalOrder.end(),
-            movedEntry->key
-        );
+    const auto targetAfterIterator = std::find(
+        g_canonicalOrder.begin(), g_canonicalOrder.end(), movedEntry->key);
 
-    if (
-        targetAfterIterator !=
-        g_canonicalOrder.end()
-    ) {
-        targetCanonicalIndexAfter =
-            static_cast<std::size_t>(
-                std::distance(
-                    g_canonicalOrder.begin(),
-                    targetAfterIterator
-                )
-            );
+    if (targetAfterIterator != g_canonicalOrder.end()) {
+        targetCanonicalIndexAfter = static_cast<std::size_t>(
+            std::distance(g_canonicalOrder.begin(), targetAfterIterator));
     }
 
     const unsigned long long learned =
-        g_learnedMoveCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_learnedMoveCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MANUAL_CANONICAL_CONTEXT "
@@ -4748,28 +3171,13 @@ void LearnManualMove(
         L"canonicalBefore=%016llX "
         L"canonicalAfter=%016llX",
         movedEntry->key.c_str(),
-        static_cast<unsigned long long>(
-            targetCanonicalIndexBefore
-        ),
-        static_cast<unsigned long long>(
-            targetCanonicalIndexAfter
-        ),
-        static_cast<unsigned long long>(
-            precedingCanonicalIndex
-        ),
-        static_cast<unsigned long long>(
-            followingCanonicalIndex
-        ),
-        static_cast<unsigned long long>(
-            g_canonicalOrder.size()
-        ),
-        static_cast<unsigned long long>(
-            canonicalBeforeFingerprint
-        ),
-        static_cast<unsigned long long>(
-            canonicalAfterFingerprint
-        )
-    );
+        static_cast<unsigned long long>(targetCanonicalIndexBefore),
+        static_cast<unsigned long long>(targetCanonicalIndexAfter),
+        static_cast<unsigned long long>(precedingCanonicalIndex),
+        static_cast<unsigned long long>(followingCanonicalIndex),
+        static_cast<unsigned long long>(g_canonicalOrder.size()),
+        static_cast<unsigned long long>(canonicalBeforeFingerprint),
+        static_cast<unsigned long long>(canonicalAfterFingerprint));
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MANUAL_MOVE_LEARNED "
@@ -4787,95 +3195,42 @@ void LearnManualMove(
         L"persisted=%d "
         L"location=%d "
         L"requestedIndex=%u",
-        learned,
-        static_cast<unsigned long long>(
-            movedIdentity
-        ),
-        identitySource,
+        learned, static_cast<unsigned long long>(movedIdentity), identitySource,
         movedEntry->key.c_str(),
-        precedingKey.empty()
-            ? L"<none>"
-            : precedingKey.c_str(),
-        followingKey.empty()
-            ? L"<none>"
-            : followingKey.c_str(),
-        static_cast<unsigned long long>(
-            canonicalBeforeFingerprint
-        ),
-        static_cast<unsigned long long>(
-            canonicalAfterFingerprint
-        ),
-        precedingKey.empty()
-            ? 0
-            : 1,
-        followingKey.empty()
-            ? 0
-            : 1,
-        static_cast<unsigned long long>(
-            g_canonicalOrder.size()
-        ),
-        persisted
-            ? 1
-            : 0,
-        location,
-        requestedIndex
-    );
+        precedingKey.empty() ? L"<none>" : precedingKey.c_str(),
+        followingKey.empty() ? L"<none>" : followingKey.c_str(),
+        static_cast<unsigned long long>(canonicalBeforeFingerprint),
+        static_cast<unsigned long long>(canonicalAfterFingerprint),
+        precedingKey.empty() ? 0 : 1, followingKey.empty() ? 0 : 1,
+        static_cast<unsigned long long>(g_canonicalOrder.size()),
+        persisted ? 1 : 0, location, requestedIndex);
 }
 
-void StoreLiveMapping(
-    const LiveIdentityMapping& mapping
-) {
-    std::lock_guard<std::mutex> lock(
-        g_liveMappingMutex
-    );
+void StoreLiveMapping(const LiveIdentityMapping& mapping) {
+    std::lock_guard<std::mutex> lock(g_liveMappingMutex);
 
-    for (
-        LiveIdentityMapping& existing :
-        g_liveMappings
-    ) {
-        if (
-            existing.abi ==
-                mapping.abi ||
-            existing.implementation ==
-                mapping.implementation
-        ) {
-            existing =
-                mapping;
+    for (LiveIdentityMapping& existing : g_liveMappings) {
+        if (existing.abi == mapping.abi ||
+            existing.implementation == mapping.implementation) {
+            existing = mapping;
 
             return;
         }
     }
 
-    g_liveMappings.push_back(
-        mapping
-    );
+    g_liveMappings.push_back(mapping);
 }
 
-bool LookupLiveMapping(
-    void* abi,
-    LiveIdentityMapping* mapping
-) {
-    if (
-        !abi ||
-        !mapping
-    ) {
+bool LookupLiveMapping(void* abi, LiveIdentityMapping* mapping) {
+    if (!abi || !mapping) {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_liveMappingMutex
-    );
+    std::lock_guard<std::mutex> lock(g_liveMappingMutex);
 
-    for (
-        const LiveIdentityMapping& candidate :
-        g_liveMappings
-    ) {
-        if (
-            candidate.abi ==
-            abi
-        ) {
-            *mapping =
-                candidate;
+    for (const LiveIdentityMapping& candidate : g_liveMappings) {
+        if (candidate.abi == abi) {
+            *mapping = candidate;
 
             return true;
         }
@@ -4884,31 +3239,17 @@ bool LookupLiveMapping(
     return false;
 }
 
-bool LookupLiveMappingByImplementation(
-    void* implementation,
-    LiveIdentityMapping* mapping
-) {
-    if (
-        !implementation ||
-        !mapping
-    ) {
+bool LookupLiveMappingByImplementation(void* implementation,
+                                       LiveIdentityMapping* mapping) {
+    if (!implementation || !mapping) {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_liveMappingMutex
-    );
+    std::lock_guard<std::mutex> lock(g_liveMappingMutex);
 
-    for (
-        const LiveIdentityMapping& candidate :
-        g_liveMappings
-    ) {
-        if (
-            candidate.implementation ==
-            implementation
-        ) {
-            *mapping =
-                candidate;
+    for (const LiveIdentityMapping& candidate : g_liveMappings) {
+        if (candidate.implementation == implementation) {
+            *mapping = candidate;
 
             return true;
         }
@@ -4917,126 +3258,80 @@ bool LookupLiveMappingByImplementation(
     return false;
 }
 
-std::vector<std::wstring>
-GetCanonicalOrderSnapshot() {
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+std::vector<std::wstring> GetCanonicalOrderSnapshot() {
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
     return g_canonicalOrder;
 }
 
-void CacheTaskbarModel6(
-    void* taskbarModel6
-) {
+void CacheTaskbarModel6(void* taskbarModel6) {
     if (!taskbarModel6) {
         return;
     }
 
     std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
 
-    void* current =
-        g_taskbarModel6.load(
-            std::memory_order_acquire
-        );
+    void* current = g_taskbarModel6.load(std::memory_order_acquire);
 
     if (current == taskbarModel6) {
         return;
     }
 
-    reinterpret_cast<IUnknown*>(
-        taskbarModel6
-    )->AddRef();
+    reinterpret_cast<IUnknown*>(taskbarModel6)->AddRef();
 
-    g_taskbarModelThreadId.store(GetCurrentThreadId(), std::memory_order_release);
+    g_taskbarModelThreadId.store(GetCurrentThreadId(),
+                                 std::memory_order_release);
 
     void* previous =
-        g_taskbarModel6.exchange(
-            taskbarModel6,
-            std::memory_order_acq_rel
-        );
+        g_taskbarModel6.exchange(taskbarModel6, std::memory_order_acq_rel);
 
     if (previous) {
-        reinterpret_cast<IUnknown*>(
-            previous
-        )->Release();
+        reinterpret_cast<IUnknown*>(previous)->Release();
     }
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_OVERFLOW_MODEL_CAPTURED "
         L"processId=%lu "
         L"taskbarModel6=%p",
-        GetCurrentProcessId(),
-        taskbarModel6
-    );
+        GetCurrentProcessId(), taskbarModel6);
 }
 
 void ReleaseCachedTaskbarModel6() {
     std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
     void* taskbarModel6 =
-        g_taskbarModel6.exchange(
-            nullptr,
-            std::memory_order_acq_rel
-        );
+        g_taskbarModel6.exchange(nullptr, std::memory_order_acq_rel);
 
     if (taskbarModel6) {
-        reinterpret_cast<IUnknown*>(
-            taskbarModel6
-        )->Release();
+        reinterpret_cast<IUnknown*>(taskbarModel6)->Release();
     }
 }
 
-bool IsSameComObject(
-    void* left,
-    void* right
-) {
-    if (
-        !left ||
-        !right
-    ) {
+bool IsSameComObject(void* left, void* right) {
+    if (!left || !right) {
         return false;
     }
 
-    IUnknown* leftUnknown =
-        nullptr;
+    IUnknown* leftUnknown = nullptr;
 
-    IUnknown* rightUnknown =
-        nullptr;
+    IUnknown* rightUnknown = nullptr;
 
-    static const GUID kIUnknownGuid =
-    {
+    static const GUID kIUnknownGuid = {
         0x00000000,
         0x0000,
         0x0000,
-        {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
-    };
-    
-    const HRESULT leftResult =
-        reinterpret_cast<IUnknown*>(
-            left
-        )->QueryInterface(
-            kIUnknownGuid,
-            reinterpret_cast<void**>(
-                &leftUnknown
-            )
-        );
-    
-    const HRESULT rightResult =
-        reinterpret_cast<IUnknown*>(
-            right
-        )->QueryInterface(
-            kIUnknownGuid,
-            reinterpret_cast<void**>(
-                &rightUnknown
-            )
-        );
+        {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 
-    const bool same =
-        SUCCEEDED(leftResult) &&
-        SUCCEEDED(rightResult) &&
-        leftUnknown &&
-        rightUnknown &&
-        leftUnknown == rightUnknown;
+    const HRESULT leftResult =
+        reinterpret_cast<IUnknown*>(left)->QueryInterface(
+            kIUnknownGuid, reinterpret_cast<void**>(&leftUnknown));
+
+    const HRESULT rightResult =
+        reinterpret_cast<IUnknown*>(right)->QueryInterface(
+            kIUnknownGuid, reinterpret_cast<void**>(&rightUnknown));
+
+    const bool same = SUCCEEDED(leftResult) && SUCCEEDED(rightResult) &&
+                      leftUnknown && rightUnknown &&
+                      leftUnknown == rightUnknown;
 
     if (leftUnknown) {
         leftUnknown->Release();
@@ -5049,270 +3344,142 @@ bool IsSameComObject(
     return same;
 }
 
-LiveOverflowSnapshot CaptureLiveOverflowSnapshot(
-    void* targetAbi
-) {
+LiveOverflowSnapshot CaptureLiveOverflowSnapshot(void* targetAbi) {
     LiveOverflowSnapshot snapshot;
 
-    void* taskbarModel6 =
-        g_taskbarModel6.load(
-            std::memory_order_acquire
-        );
+    void* taskbarModel6 = g_taskbarModel6.load(std::memory_order_acquire);
 
-    if (
-        !taskbarModel6 ||
-        !TaskbarModel_GetOverflowIcons_Original ||
-        !g_notificationAreaIconVectorId
-    ) {
+    if (!taskbarModel6 || !TaskbarModel_GetOverflowIcons_Original ||
+        !g_notificationAreaIconVectorId) {
         return snapshot;
     }
 
-    void* collectionAbi =
-        nullptr;
+    void* collectionAbi = nullptr;
 
-    snapshot.getterResult =
-        static_cast<HRESULT>(
-            TaskbarModel_GetOverflowIcons_Original(
-                taskbarModel6,
-                &collectionAbi
-            )
-        );
+    snapshot.getterResult = static_cast<HRESULT>(
+        TaskbarModel_GetOverflowIcons_Original(taskbarModel6, &collectionAbi));
 
-    if (
-        FAILED(snapshot.getterResult) ||
-        !collectionAbi
-    ) {
+    if (FAILED(snapshot.getterResult) || !collectionAbi) {
         return snapshot;
     }
 
-    void* vectorAbi =
-        nullptr;
+    void* vectorAbi = nullptr;
 
     snapshot.vectorQueryResult =
-        reinterpret_cast<IUnknown*>(
-            collectionAbi
-        )->QueryInterface(
-            *g_notificationAreaIconVectorId,
-            &vectorAbi
-        );
+        reinterpret_cast<IUnknown*>(collectionAbi)
+            ->QueryInterface(*g_notificationAreaIconVectorId, &vectorAbi);
 
-    if (
-        FAILED(snapshot.vectorQueryResult) ||
-        !vectorAbi
-    ) {
-        reinterpret_cast<IUnknown*>(
-            collectionAbi
-        )->Release();
+    if (FAILED(snapshot.vectorQueryResult) || !vectorAbi) {
+        reinterpret_cast<IUnknown*>(collectionAbi)->Release();
 
         return snapshot;
     }
 
-    void** vtable =
-        *reinterpret_cast<void***>(
-            vectorAbi
-        );
+    void** vtable = *reinterpret_cast<void***>(vectorAbi);
 
     if (!vtable) {
-        reinterpret_cast<IUnknown*>(
-            vectorAbi
-        )->Release();
+        reinterpret_cast<IUnknown*>(vectorAbi)->Release();
 
-        reinterpret_cast<IUnknown*>(
-            collectionAbi
-        )->Release();
+        reinterpret_cast<IUnknown*>(collectionAbi)->Release();
 
         return snapshot;
     }
 
-    Vector_GetAt_t getAt =
-        reinterpret_cast<Vector_GetAt_t>(
-            vtable[6]
-        );
+    Vector_GetAt_t getAt = reinterpret_cast<Vector_GetAt_t>(vtable[6]);
 
-    Vector_GetSize_t getSize =
-        reinterpret_cast<Vector_GetSize_t>(
-            vtable[7]
-        );
+    Vector_GetSize_t getSize = reinterpret_cast<Vector_GetSize_t>(vtable[7]);
 
-    if (
-        !getAt ||
-        !getSize
-    ) {
-        reinterpret_cast<IUnknown*>(
-            vectorAbi
-        )->Release();
+    if (!getAt || !getSize) {
+        reinterpret_cast<IUnknown*>(vectorAbi)->Release();
 
-        reinterpret_cast<IUnknown*>(
-            collectionAbi
-        )->Release();
+        reinterpret_cast<IUnknown*>(collectionAbi)->Release();
 
         return snapshot;
     }
 
-    snapshot.sizeResult =
-        getSize(
-            vectorAbi,
-            &snapshot.size
-        );
+    snapshot.sizeResult = getSize(vectorAbi, &snapshot.size);
 
     if (FAILED(snapshot.sizeResult)) {
-        reinterpret_cast<IUnknown*>(
-            vectorAbi
-        )->Release();
+        reinterpret_cast<IUnknown*>(vectorAbi)->Release();
 
-        reinterpret_cast<IUnknown*>(
-            collectionAbi
-        )->Release();
+        reinterpret_cast<IUnknown*>(collectionAbi)->Release();
 
         return snapshot;
     }
 
-    snapshot.entries.reserve(
-        snapshot.size
-    );
+    snapshot.entries.reserve(snapshot.size);
 
-    for (
-        unsigned int index = 0;
-        index < snapshot.size;
-        index++
-    ) {
+    for (unsigned int index = 0; index < snapshot.size; index++) {
         LiveOverflowEntry entry;
 
-        void* itemAbi =
-            nullptr;
+        void* itemAbi = nullptr;
 
-        const HRESULT getAtResult =
-            getAt(
-                vectorAbi,
-                index,
-                &itemAbi
-            );
+        const HRESULT getAtResult = getAt(vectorAbi, index, &itemAbi);
 
-        if (
-            SUCCEEDED(getAtResult) &&
-            itemAbi
-        ) {
-            if (
-                targetAbi &&
-                !snapshot.targetFound &&
-                IsSameComObject(
-                    itemAbi,
-                    targetAbi
-                )
-            ) {
-                snapshot.targetFound =
-                    true;
+        if (SUCCEEDED(getAtResult) && itemAbi) {
+            if (targetAbi && !snapshot.targetFound &&
+                IsSameComObject(itemAbi, targetAbi)) {
+                snapshot.targetFound = true;
 
-                snapshot.targetIndex =
-                    index;
+                snapshot.targetIndex = index;
             }
 
             LiveIdentityMapping mapping;
 
-            if (
-                LookupLiveMapping(
-                    itemAbi,
-                    &mapping
-                )
-            ) {
-                entry.mapped =
-                    true;
+            if (LookupLiveMapping(itemAbi, &mapping)) {
+                entry.mapped = true;
 
-                entry.windowsIdentity =
-                    mapping.windowsIdentity;
+                entry.windowsIdentity = mapping.windowsIdentity;
 
-                entry.logicalKey =
-                    BuildLogicalKey(
-                        mapping.windowsIdentity
-                    );
+                entry.logicalKey = BuildLogicalKey(mapping.windowsIdentity);
 
                 snapshot.mappedEntries++;
             }
 
-            reinterpret_cast<IUnknown*>(
-                itemAbi
-            )->Release();
+            reinterpret_cast<IUnknown*>(itemAbi)->Release();
         }
 
-        snapshot.entries.push_back(
-            std::move(entry)
-        );
+        snapshot.entries.push_back(std::move(entry));
     }
 
-    for (
-        std::size_t index = 0;
-        index < snapshot.entries.size();
-        index++
-    ) {
-        if (
-            snapshot.entries[index]
-                .logicalKey.empty()
-        ) {
+    for (std::size_t index = 0; index < snapshot.entries.size(); index++) {
+        if (snapshot.entries[index].logicalKey.empty()) {
             continue;
         }
 
-        unsigned int occurrences =
-            0;
+        unsigned int occurrences = 0;
 
-        for (
-            const LiveOverflowEntry& candidate :
-            snapshot.entries
-        ) {
-            if (
-                candidate.logicalKey ==
-                snapshot.entries[index]
-                    .logicalKey
-            ) {
+        for (const LiveOverflowEntry& candidate : snapshot.entries) {
+            if (candidate.logicalKey == snapshot.entries[index].logicalKey) {
                 occurrences++;
             }
         }
 
-        snapshot.entries[index]
-            .uniqueLogical =
-                occurrences == 1;
+        snapshot.entries[index].uniqueLogical = occurrences == 1;
     }
 
-    reinterpret_cast<IUnknown*>(
-        vectorAbi
-    )->Release();
+    reinterpret_cast<IUnknown*>(vectorAbi)->Release();
 
-    reinterpret_cast<IUnknown*>(
-        collectionAbi
-    )->Release();
+    reinterpret_cast<IUnknown*>(collectionAbi)->Release();
 
-    snapshot.valid =
-        true;
+    snapshot.valid = true;
 
     return snapshot;
 }
 
-bool FindUniqueOverflowIndexForKey(
-    const LiveOverflowSnapshot& snapshot,
-    const std::wstring& key,
-    unsigned int* index
-) {
-    if (
-        !snapshot.valid ||
-        key.empty() ||
-        !index
-    ) {
+bool FindUniqueOverflowIndexForKey(const LiveOverflowSnapshot& snapshot,
+                                   const std::wstring& key,
+                                   unsigned int* index) {
+    if (!snapshot.valid || key.empty() || !index) {
         return false;
     }
 
-    for (
-        unsigned int current = 0;
-        current < snapshot.entries.size();
-        current++
-    ) {
-        const LiveOverflowEntry& entry =
-            snapshot.entries[current];
+    for (unsigned int current = 0; current < snapshot.entries.size();
+         current++) {
+        const LiveOverflowEntry& entry = snapshot.entries[current];
 
-        if (
-            entry.uniqueLogical &&
-            entry.logicalKey == key
-        ) {
-            *index =
-                current;
+        if (entry.uniqueLogical && entry.logicalKey == key) {
+            *index = current;
 
             return true;
         }
@@ -5321,24 +3488,15 @@ bool FindUniqueOverflowIndexForKey(
     return false;
 }
 
-unsigned int CountOverflowLogicalKey(
-    const LiveOverflowSnapshot& snapshot,
-    const std::wstring& key
-) {
-    if (
-        !snapshot.valid ||
-        key.empty()
-    ) {
+unsigned int CountOverflowLogicalKey(const LiveOverflowSnapshot& snapshot,
+                                     const std::wstring& key) {
+    if (!snapshot.valid || key.empty()) {
         return 0;
     }
 
-    unsigned int count =
-        0;
+    unsigned int count = 0;
 
-    for (
-        const LiveOverflowEntry& entry :
-        snapshot.entries
-    ) {
+    for (const LiveOverflowEntry& entry : snapshot.entries) {
         if (entry.logicalKey == key) {
             count++;
         }
@@ -5355,63 +3513,47 @@ enum class ContinuityReconcileResult {
 
 bool HasSufficientTrustedLiveBaseline(unsigned int liveSize);
 
-bool IsSafeContinuityLiveState(
-    const LiveIdentityMapping& targetMapping,
-    const ContinuityGroupAnalysis& group
-) {
+bool IsSafeContinuityLiveState(const LiveIdentityMapping& targetMapping,
+                               const ContinuityGroupAnalysis& group) {
     const LiveOverflowSnapshot live =
-        CaptureLiveOverflowSnapshot(
-            targetMapping.abi
-        );
+        CaptureLiveOverflowSnapshot(targetMapping.abi);
 
-    if (
-        !live.valid ||
-        !live.targetFound ||
-        live.mappedEntries !=
-            live.size
-    ) {
+    if (!live.valid || !live.targetFound || live.mappedEntries != live.size) {
         return false;
     }
 
-    if (HasSimultaneousContinuityAlias(
-            group, live, targetMapping.windowsIdentity)) {
+    if (HasSimultaneousContinuityAlias(group, live,
+                                       targetMapping.windowsIdentity)) {
         return false;
     }
 
     ContinuityIdentityMetadata targetMetadata;
 
-    if (
-        !BuildContinuityIdentityMetadata(
-            targetMapping.windowsIdentity,
-            &targetMetadata
-        )
-    ) {
+    if (!BuildContinuityIdentityMetadata(targetMapping.windowsIdentity,
+                                         &targetMetadata)) {
         return false;
     }
 
     if (!BuildWindowsAppsGuidContinuityPath(
-            QueryStringValue(MakeTrayEntrySubkey(targetMapping.windowsIdentity),
-                             L"ExecutablePath"), nullptr).empty() &&
+             QueryStringValue(
+                 MakeTrayEntrySubkey(targetMapping.windowsIdentity),
+                 L"ExecutablePath"),
+             nullptr)
+             .empty() &&
         (!g_liveBaselineActiveInSession.load(std::memory_order_acquire) ||
-         (!group.metadataConfirmed && !HasSufficientTrustedLiveBaseline(live.size)))) {
+         (!group.metadataConfirmed &&
+          !HasSufficientTrustedLiveBaseline(live.size)))) {
         return false;
     }
 
-    unsigned int targetLiveCount =
-        0;
+    unsigned int targetLiveCount = 0;
 
-    for (
-        const LiveOverflowEntry& entry :
-        live.entries
-    ) {
+    for (const LiveOverflowEntry& entry : live.entries) {
         if (!entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty()) {
             return false;
         }
 
-        if (
-            entry.windowsIdentity ==
-            targetMapping.windowsIdentity
-        ) {
+        if (entry.windowsIdentity == targetMapping.windowsIdentity) {
             targetLiveCount++;
 
             continue;
@@ -5419,60 +3561,49 @@ bool IsSafeContinuityLiveState(
 
         ContinuityIdentityMetadata candidateMetadata;
 
-        if (
-            BuildContinuityIdentityMetadata(
-                entry.windowsIdentity,
-                &candidateMetadata
-            ) &&
-            ContinuityIdentityMatches(
-                targetMetadata,
-                candidateMetadata
-            )
-        ) {
+        if (BuildContinuityIdentityMetadata(entry.windowsIdentity,
+                                            &candidateMetadata) &&
+            ContinuityIdentityMatches(targetMetadata, candidateMetadata)) {
             return false;
         }
     }
 
-    return
-        targetLiveCount ==
-        1;
+    return targetLiveCount == 1;
 }
 
-ContinuityReconcileResult
-TryReconcileCanonicalContinuityGroup(
+ContinuityReconcileResult TryReconcileCanonicalContinuityGroup(
     const LiveIdentityMapping& targetMapping,
-    const std::wstring& targetKey
-) {
+    const std::wstring& targetKey) {
     const std::vector<std::wstring> canonicalSnapshot =
         GetCanonicalOrderSnapshot();
-    if (std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(), targetKey) !=
-            canonicalSnapshot.end()) {
+    if (std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                  targetKey) != canonicalSnapshot.end()) {
         RememberVolatileUidKey(targetMapping.windowsIdentity, targetKey);
     }
     ContinuityIdentityMetadata targetMetadata;
 
-    if (
-        !BuildContinuityIdentityMetadata(
-            targetMapping.windowsIdentity,
-            &targetMetadata
-        )
-    ) {
+    if (!BuildContinuityIdentityMetadata(targetMapping.windowsIdentity,
+                                         &targetMetadata)) {
         std::wstring possiblePredecessor;
         bool ambiguous = false;
         const bool packageMetadataPending =
             !BuildWindowsAppsGuidContinuityPath(
-                QueryStringValue(MakeTrayEntrySubkey(targetMapping.windowsIdentity),
-                                 L"ExecutablePath"), nullptr).empty();
-        if (packageMetadataPending || FindWindowsAppsUidCanonicalPredecessor(
+                 QueryStringValue(
+                     MakeTrayEntrySubkey(targetMapping.windowsIdentity),
+                     L"ExecutablePath"),
+                 nullptr)
+                 .empty();
+        if (packageMetadataPending ||
+            FindWindowsAppsUidCanonicalPredecessor(
                 targetMapping.windowsIdentity, targetKey, canonicalSnapshot,
-                &possiblePredecessor, &ambiguous) || ambiguous) {
+                &possiblePredecessor, &ambiguous) ||
+            ambiguous) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_CONTINUITY_GROUP_DEFERRED "
                 L"reason=\"target-metadata-unavailable\" "
                 L"windowsIdentity=%llu targetKey=\"%s\"",
                 static_cast<unsigned long long>(targetMapping.windowsIdentity),
-                targetKey.c_str()
-            );
+                targetKey.c_str());
             return ContinuityReconcileResult::Deferred;
         }
         TOR_LOG(
@@ -5480,13 +3611,11 @@ TryReconcileCanonicalContinuityGroup(
             L"reason=\"target-metadata-unavailable\" "
             L"windowsIdentity=%llu targetKey=\"%s\"",
             static_cast<unsigned long long>(targetMapping.windowsIdentity),
-            targetKey.c_str()
-        );
+            targetKey.c_str());
         return ContinuityReconcileResult::NoCandidate;
     }
 
-    const UIOrderSnapshot uiOrder =
-        CaptureUIOrderSnapshot();
+    const UIOrderSnapshot uiOrder = CaptureUIOrderSnapshot();
 
     if (!uiOrder.valid) {
         TOR_LOG(
@@ -5494,26 +3623,23 @@ TryReconcileCanonicalContinuityGroup(
             L"reason=\"invalid-ui-order\" "
             L"windowsIdentity=%llu "
             L"targetKey=\"%s\"",
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            targetKey.c_str()
-        );
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            targetKey.c_str());
 
-        return
-            ContinuityReconcileResult::Deferred;
+        return ContinuityReconcileResult::Deferred;
     }
 
     const std::vector<LogicalSnapshotEntry> logical =
-        BuildLogicalSnapshot(
-            uiOrder
-        );
+        BuildLogicalSnapshot(uiOrder);
 
     // A recorded UID position may be a manual preference, so do not replace it.
     if (!targetMetadata.guidBacked &&
         !BuildWindowsAppsGuidContinuityPath(
-            QueryStringValue(MakeTrayEntrySubkey(targetMapping.windowsIdentity),
-                             L"ExecutablePath"), nullptr).empty() &&
+             QueryStringValue(
+                 MakeTrayEntrySubkey(targetMapping.windowsIdentity),
+                 L"ExecutablePath"),
+             nullptr)
+             .empty() &&
         std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
                   targetKey) != canonicalSnapshot.end()) {
         return ContinuityReconcileResult::NoCandidate;
@@ -5521,24 +3647,15 @@ TryReconcileCanonicalContinuityGroup(
 
     ContinuityGroupAnalysis group;
 
-    if (
-        !AnalyzeContinuityGroup(
-            targetMapping.windowsIdentity,
-            targetKey,
-            logical,
-            canonicalSnapshot,
-            &group
-        )
-    ) {
+    if (!AnalyzeContinuityGroup(targetMapping.windowsIdentity, targetKey,
+                                logical, canonicalSnapshot, &group)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_CONTINUITY_NO_CANDIDATE "
             L"reason=\"group-analysis-failed\" "
             L"windowsIdentity=%llu targetKey=\"%s\"",
             static_cast<unsigned long long>(targetMapping.windowsIdentity),
-            targetKey.c_str()
-        );
-        return
-            ContinuityReconcileResult::NoCandidate;
+            targetKey.c_str());
+        return ContinuityReconcileResult::NoCandidate;
     }
 
     if (group.ambiguous || group.canonicalMembers == 0 ||
@@ -5553,25 +3670,14 @@ TryReconcileCanonicalContinuityGroup(
             group.ambiguous || group.canonicalMembers > 1
                 ? L"ambiguous-canonical-group"
                 : L"no-canonical-group-anchor",
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            static_cast<unsigned long long>(
-                group.keys.size()
-            ),
-            targetKey.c_str()
-        );
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            static_cast<unsigned long long>(group.keys.size()),
+            targetKey.c_str());
 
-        return
-            ContinuityReconcileResult::Deferred;
+        return ContinuityReconcileResult::Deferred;
     }
 
-    if (
-        !IsSafeContinuityLiveState(
-            targetMapping,
-            group
-        )
-    ) {
+    if (!IsSafeContinuityLiveState(targetMapping, group)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_CONTINUITY_GROUP_DEFERRED "
             L"reason=\"unsafe-live-state\" "
@@ -5579,119 +3685,65 @@ TryReconcileCanonicalContinuityGroup(
             L"groupMembers=%llu "
             L"canonicalMembers=%u "
             L"targetKey=\"%s\"",
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            static_cast<unsigned long long>(
-                group.keys.size()
-            ),
-            group.canonicalMembers,
-            targetKey.c_str()
-        );
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            static_cast<unsigned long long>(group.keys.size()),
+            group.canonicalMembers, targetKey.c_str());
 
-        return
-            ContinuityReconcileResult::Deferred;
+        return ContinuityReconcileResult::Deferred;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
     if (g_canonicalOrder != canonicalSnapshot) {
         return ContinuityReconcileResult::Deferred;
     }
 
-    std::size_t earliestIndex =
-        g_canonicalOrder.size();
+    std::size_t earliestIndex = g_canonicalOrder.size();
 
-    std::size_t targetPreviousIndex =
-        g_canonicalOrder.size();
+    std::size_t targetPreviousIndex = g_canonicalOrder.size();
 
-    unsigned int canonicalMembers =
-        0;
+    unsigned int canonicalMembers = 0;
 
-    for (
-        std::size_t index = 0;
-        index <
-            g_canonicalOrder.size();
-        index++
-    ) {
-        if (
-            !ContinuityGroupContainsKey(
-                group,
-                g_canonicalOrder[index]
-            )
-        ) {
+    for (std::size_t index = 0; index < g_canonicalOrder.size(); index++) {
+        if (!ContinuityGroupContainsKey(group, g_canonicalOrder[index])) {
             continue;
         }
 
         canonicalMembers++;
 
-        if (
-            index <
-            earliestIndex
-        ) {
-            earliestIndex =
-                index;
+        if (index < earliestIndex) {
+            earliestIndex = index;
         }
 
-        if (
-            g_canonicalOrder[index] ==
-            targetKey
-        ) {
-            targetPreviousIndex =
-                index;
+        if (g_canonicalOrder[index] == targetKey) {
+            targetPreviousIndex = index;
         }
     }
 
     if (canonicalMembers == 0) {
-        return
-            ContinuityReconcileResult::Deferred;
+        return ContinuityReconcileResult::Deferred;
     }
 
-    const std::vector<std::wstring> beforeOrder =
-        g_canonicalOrder;
+    const std::vector<std::wstring> beforeOrder = g_canonicalOrder;
 
     const std::uint64_t beforeFingerprint =
-        DiagnosticCanonicalFingerprint(
-            beforeOrder
-        );
+        DiagnosticCanonicalFingerprint(beforeOrder);
 
     std::vector<std::wstring> updated;
 
-    updated.reserve(
-        beforeOrder.size()
-    );
+    updated.reserve(beforeOrder.size());
 
-    for (
-        const std::wstring& key :
-        beforeOrder
-    ) {
-        if (
-            ContinuityGroupContainsKey(
-                group,
-                key
-            )
-        ) {
+    for (const std::wstring& key : beforeOrder) {
+        if (ContinuityGroupContainsKey(group, key)) {
             continue;
         }
 
-        updated.push_back(
-            key
-        );
+        updated.push_back(key);
     }
 
-    const std::size_t preservedIndex =
-        std::min(
-            earliestIndex,
-            updated.size()
-        );
+    const std::size_t preservedIndex = std::min(earliestIndex, updated.size());
 
-    updated.insert(
-        updated.begin() +
-            preservedIndex,
-        targetKey
-    );
+    updated.insert(updated.begin() + preservedIndex, targetKey);
 
     if (updated == beforeOrder) {
         TOR_LOG(
@@ -5700,43 +3752,26 @@ TryReconcileCanonicalContinuityGroup(
             L"groupMembers=%llu "
             L"canonicalIndex=%llu "
             L"targetKey=\"%s\"",
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            static_cast<unsigned long long>(
-                group.keys.size()
-            ),
-            static_cast<unsigned long long>(
-                preservedIndex
-            ),
-            targetKey.c_str()
-        );
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            static_cast<unsigned long long>(group.keys.size()),
+            static_cast<unsigned long long>(preservedIndex), targetKey.c_str());
 
-        return
-            ContinuityReconcileResult::Reconciled;
+        return ContinuityReconcileResult::Reconciled;
     }
 
     const std::uint64_t afterFingerprint =
-        DiagnosticCanonicalFingerprint(
-            updated
-        );
+        DiagnosticCanonicalFingerprint(updated);
 
-    g_canonicalOrder =
-        updated;
+    g_canonicalOrder = updated;
 
-    const bool persisted =
-        PersistCanonicalOrderLocked();
+    const bool persisted = PersistCanonicalOrderLocked();
 
     if (!persisted) {
-        g_canonicalOrder =
-            beforeOrder;
+        g_canonicalOrder = beforeOrder;
     }
 
     const unsigned int aliasesRemoved =
-        canonicalMembers >
-                0
-            ? canonicalMembers - 1
-            : 0;
+        canonicalMembers > 0 ? canonicalMembers - 1 : 0;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_CONTINUITY_GROUP_MIGRATION "
@@ -5751,80 +3786,38 @@ TryReconcileCanonicalContinuityGroup(
         L"afterFingerprint=%016llX "
         L"persisted=%d "
         L"targetKey=\"%s\"",
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        static_cast<unsigned long long>(
-            group.keys.size()
-        ),
-        canonicalMembers,
-        static_cast<unsigned long long>(
-            earliestIndex
-        ),
-        static_cast<unsigned long long>(
-            targetPreviousIndex
-        ),
-        static_cast<unsigned long long>(
-            preservedIndex
-        ),
-        aliasesRemoved,
-        static_cast<unsigned long long>(
-            beforeFingerprint
-        ),
-        static_cast<unsigned long long>(
-            afterFingerprint
-        ),
-        persisted
-            ? 1
-            : 0,
-        targetKey.c_str()
-    );
+        static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        static_cast<unsigned long long>(group.keys.size()), canonicalMembers,
+        static_cast<unsigned long long>(earliestIndex),
+        static_cast<unsigned long long>(targetPreviousIndex),
+        static_cast<unsigned long long>(preservedIndex), aliasesRemoved,
+        static_cast<unsigned long long>(beforeFingerprint),
+        static_cast<unsigned long long>(afterFingerprint), persisted ? 1 : 0,
+        targetKey.c_str());
 
-    return
-        persisted
-            ? ContinuityReconcileResult::Reconciled
-            : ContinuityReconcileResult::Deferred;
+    return persisted ? ContinuityReconcileResult::Reconciled
+                     : ContinuityReconcileResult::Deferred;
 }
-bool IsCanonicalRelationSatisfied(
-    unsigned int targetIndex,
-    bool precedingFound,
-    unsigned int precedingIndex,
-    bool followingFound,
-    unsigned int followingIndex
-) {
-    if (
-        precedingFound &&
-        followingFound
-    ) {
-        return
-            precedingIndex <
-                targetIndex &&
-            targetIndex <
-                followingIndex;
+bool IsCanonicalRelationSatisfied(unsigned int targetIndex,
+                                  bool precedingFound,
+                                  unsigned int precedingIndex,
+                                  bool followingFound,
+                                  unsigned int followingIndex) {
+    if (precedingFound && followingFound) {
+        return precedingIndex < targetIndex && targetIndex < followingIndex;
     }
 
-    if (
-        precedingFound
-    ) {
-        return
-            precedingIndex <
-            targetIndex;
+    if (precedingFound) {
+        return precedingIndex < targetIndex;
     }
 
-    if (
-        followingFound
-    ) {
-        return
-            targetIndex <
-            followingIndex;
+    if (followingFound) {
+        return targetIndex < followingIndex;
     }
 
     return false;
 }
-unsigned int ClampVectorIndex(
-    unsigned int index,
-    unsigned int size
-) {
+unsigned int ClampVectorIndex(unsigned int index, unsigned int size) {
     if (size == 0) {
         return 0;
     }
@@ -5836,86 +3829,56 @@ unsigned int ClampVectorIndex(
     return index;
 }
 
-unsigned int CalculateImmediatelyAfterIndex(
-    unsigned int anchorIndex,
-    unsigned int targetIndex,
-    unsigned int size
-) {
+unsigned int CalculateImmediatelyAfterIndex(unsigned int anchorIndex,
+                                            unsigned int targetIndex,
+                                            unsigned int size) {
     const unsigned int desiredIndex =
-        targetIndex < anchorIndex
-            ? anchorIndex
-            : anchorIndex + 1;
+        targetIndex < anchorIndex ? anchorIndex : anchorIndex + 1;
 
-    return
-        ClampVectorIndex(
-            desiredIndex,
-            size
-        );
+    return ClampVectorIndex(desiredIndex, size);
 }
 
-unsigned int CalculateImmediatelyBeforeIndex(
-    unsigned int anchorIndex,
-    unsigned int targetIndex,
-    unsigned int size
-) {
+unsigned int CalculateImmediatelyBeforeIndex(unsigned int anchorIndex,
+                                             unsigned int targetIndex,
+                                             unsigned int size) {
     const unsigned int desiredIndex =
-        targetIndex < anchorIndex
-            ? anchorIndex - 1
-            : anchorIndex;
+        targetIndex < anchorIndex ? anchorIndex - 1 : anchorIndex;
 
-    return
-        ClampVectorIndex(
-            desiredIndex,
-            size
-        );
+    return ClampVectorIndex(desiredIndex, size);
 }
 
 bool AppendNewCanonicalKeyAtEnd(
     const std::wstring& targetKey,
     const std::vector<std::wstring>& canonicalSnapshot,
-    bool* persisted
-) {
-    if (
-        targetKey.empty()
-    ) {
+    bool* persisted) {
+    if (targetKey.empty()) {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
     if (g_canonicalOrder != canonicalSnapshot) {
         return false;
     }
 
-    if (
-        ContainsCanonicalKeyLocked(
-            targetKey
-        )
-    ) {
+    if (ContainsCanonicalKeyLocked(targetKey)) {
         if (persisted) {
-            *persisted =
-                true;
+            *persisted = true;
         }
 
         return true;
     }
 
-    g_canonicalOrder.push_back(
-        targetKey
-    );
+    g_canonicalOrder.push_back(targetKey);
 
-    const bool writeSucceeded =
-        PersistCanonicalOrderLocked();
+    const bool writeSucceeded = PersistCanonicalOrderLocked();
 
     if (!writeSucceeded) {
         g_canonicalOrder.pop_back();
     }
 
     if (persisted) {
-        *persisted =
-            writeSucceeded;
+        *persisted = writeSucceeded;
     }
 
     return writeSucceeded;
@@ -5925,437 +3888,245 @@ bool AdoptNewIconAtWindowsDefault(
     const std::wstring& targetKey,
     const std::vector<std::wstring>& canonicalSnapshot,
     const LiveOverflowSnapshot& overflow,
-    bool* persisted
-) {
-    if (
-        targetKey.empty() ||
-        !overflow.valid ||
-        !overflow.targetFound ||
-        overflow.targetIndex >=
-            overflow.entries.size()
-    ) {
+    bool* persisted) {
+    if (targetKey.empty() || !overflow.valid || !overflow.targetFound ||
+        overflow.targetIndex >= overflow.entries.size()) {
         return false;
     }
 
     std::wstring precedingKey;
     std::wstring followingKey;
 
-    for (
-        unsigned int index =
-            overflow.targetIndex;
-        index >
-            0;
-        index--
-    ) {
-        const LiveOverflowEntry& entry =
-            overflow.entries[
-                index -
-                1
-            ];
+    for (unsigned int index = overflow.targetIndex; index > 0; index--) {
+        const LiveOverflowEntry& entry = overflow.entries[index - 1];
 
-        if (
-            !entry.uniqueLogical ||
-            entry.logicalKey.empty()
-        ) {
+        if (!entry.uniqueLogical || entry.logicalKey.empty()) {
             continue;
         }
 
-        if (
-            std::find(
-                canonicalSnapshot.begin(),
-                canonicalSnapshot.end(),
-                entry.logicalKey
-            ) !=
-                canonicalSnapshot.end()
-        ) {
-            precedingKey =
-                entry.logicalKey;
+        if (std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                      entry.logicalKey) != canonicalSnapshot.end()) {
+            precedingKey = entry.logicalKey;
 
             break;
         }
     }
 
-    for (
-        unsigned int index =
-            overflow.targetIndex +
-            1;
-        index <
-            overflow.entries.size();
-        index++
-    ) {
-        const LiveOverflowEntry& entry =
-            overflow.entries[index];
+    for (unsigned int index = overflow.targetIndex + 1;
+         index < overflow.entries.size(); index++) {
+        const LiveOverflowEntry& entry = overflow.entries[index];
 
-        if (
-            !entry.uniqueLogical ||
-            entry.logicalKey.empty()
-        ) {
+        if (!entry.uniqueLogical || entry.logicalKey.empty()) {
             continue;
         }
 
-        if (
-            std::find(
-                canonicalSnapshot.begin(),
-                canonicalSnapshot.end(),
-                entry.logicalKey
-            ) !=
-                canonicalSnapshot.end()
-        ) {
-            followingKey =
-                entry.logicalKey;
+        if (std::find(canonicalSnapshot.begin(), canonicalSnapshot.end(),
+                      entry.logicalKey) != canonicalSnapshot.end()) {
+            followingKey = entry.logicalKey;
 
             break;
         }
     }
 
-    if (
-        precedingKey.empty() &&
-        followingKey.empty()
-    ) {
+    if (precedingKey.empty() && followingKey.empty()) {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
     if (g_canonicalOrder != canonicalSnapshot) {
         return false;
     }
 
-    if (
-        ContainsCanonicalKeyLocked(
-            targetKey
-        )
-    ) {
+    if (ContainsCanonicalKeyLocked(targetKey)) {
         if (persisted) {
-            *persisted =
-                true;
+            *persisted = true;
         }
 
         return true;
     }
 
     auto precedingIterator =
-        precedingKey.empty()
-            ? g_canonicalOrder.end()
-            : std::find(
-                  g_canonicalOrder.begin(),
-                  g_canonicalOrder.end(),
-                  precedingKey
-              );
+        precedingKey.empty() ? g_canonicalOrder.end()
+                             : std::find(g_canonicalOrder.begin(),
+                                         g_canonicalOrder.end(), precedingKey);
 
     auto followingIterator =
-        followingKey.empty()
-            ? g_canonicalOrder.end()
-            : std::find(
-                  g_canonicalOrder.begin(),
-                  g_canonicalOrder.end(),
-                  followingKey
-              );
+        followingKey.empty() ? g_canonicalOrder.end()
+                             : std::find(g_canonicalOrder.begin(),
+                                         g_canonicalOrder.end(), followingKey);
 
-    if (
-        precedingIterator !=
-            g_canonicalOrder.end() &&
-        followingIterator !=
-            g_canonicalOrder.end() &&
-        std::distance(
-            g_canonicalOrder.begin(),
-            precedingIterator
-        ) >=
-            std::distance(
-                g_canonicalOrder.begin(),
-                followingIterator
-            )
-    ) {
+    if (precedingIterator != g_canonicalOrder.end() &&
+        followingIterator != g_canonicalOrder.end() &&
+        std::distance(g_canonicalOrder.begin(), precedingIterator) >=
+            std::distance(g_canonicalOrder.begin(), followingIterator)) {
         return false;
     }
 
-    if (
-        precedingIterator !=
-        g_canonicalOrder.end()
-    ) {
-        g_canonicalOrder.insert(
-            std::next(
-                precedingIterator
-            ),
-            targetKey
-        );
-    }
-    else if (
-        followingIterator !=
-        g_canonicalOrder.end()
-    ) {
-        g_canonicalOrder.insert(
-            followingIterator,
-            targetKey
-        );
-    }
-    else {
+    if (precedingIterator != g_canonicalOrder.end()) {
+        g_canonicalOrder.insert(std::next(precedingIterator), targetKey);
+    } else if (followingIterator != g_canonicalOrder.end()) {
+        g_canonicalOrder.insert(followingIterator, targetKey);
+    } else {
         return false;
     }
 
-    const bool writeSucceeded =
-        PersistCanonicalOrderLocked();
+    const bool writeSucceeded = PersistCanonicalOrderLocked();
 
     if (!writeSucceeded) {
         g_canonicalOrder = canonicalSnapshot;
     }
 
     if (persisted) {
-        *persisted =
-            writeSucceeded;
+        *persisted = writeSucceeded;
     }
 
     return writeSucceeded;
 }
 
-bool AdoptNewIconFromUiOrder(
-    const std::wstring& targetKey,
-    std::uint64_t windowsIdentity,
-    const std::vector<std::wstring>& canonicalSnapshot,
-    bool* persisted
-) {
-    const UIOrderSnapshot snapshot =
-        CaptureUIOrderSnapshot();
+bool AdoptNewIconFromUiOrder(const std::wstring& targetKey,
+                             std::uint64_t windowsIdentity,
+                             const std::vector<std::wstring>& canonicalSnapshot,
+                             bool* persisted) {
+    const UIOrderSnapshot snapshot = CaptureUIOrderSnapshot();
 
-    if (
-        !snapshot.valid
-    ) {
+    if (!snapshot.valid) {
         return false;
     }
 
     const std::vector<LogicalSnapshotEntry> logical =
-        BuildLogicalSnapshot(
-            snapshot
-        );
+        BuildLogicalSnapshot(snapshot);
 
     const std::vector<std::wstring>& canonical = canonicalSnapshot;
 
-    std::size_t targetIndex =
-        logical.size();
+    std::size_t targetIndex = logical.size();
 
-    for (
-        std::size_t index = 0;
-        index <
-            logical.size();
-        index++
-    ) {
-        const LogicalSnapshotEntry& entry =
-            logical[index];
+    for (std::size_t index = 0; index < logical.size(); index++) {
+        const LogicalSnapshotEntry& entry = logical[index];
 
-        if (
-            entry.identity ==
-                windowsIdentity &&
-            entry.unique &&
-            entry.key ==
-                targetKey
-        ) {
-            targetIndex =
-                index;
+        if (entry.identity == windowsIdentity && entry.unique &&
+            entry.key == targetKey) {
+            targetIndex = index;
 
             break;
         }
     }
 
-    if (
-        targetIndex ==
-        logical.size()
-    ) {
+    if (targetIndex == logical.size()) {
         return false;
     }
 
     std::wstring precedingKey;
     std::wstring followingKey;
 
-    for (
-        std::size_t index =
-            targetIndex;
-        index >
-            0;
-        index--
-    ) {
-        const LogicalSnapshotEntry& candidate =
-            logical[
-                index -
-                1
-            ];
+    for (std::size_t index = targetIndex; index > 0; index--) {
+        const LogicalSnapshotEntry& candidate = logical[index - 1];
 
-        if (
-            candidate.unique &&
-            !candidate.key.empty() &&
-            std::find(
-                canonical.begin(),
-                canonical.end(),
-                candidate.key
-            ) !=
-                canonical.end()
-        ) {
-            precedingKey =
-                candidate.key;
+        if (candidate.unique && !candidate.key.empty() &&
+            std::find(canonical.begin(), canonical.end(), candidate.key) !=
+                canonical.end()) {
+            precedingKey = candidate.key;
 
             break;
         }
     }
 
-    for (
-        std::size_t index =
-            targetIndex +
-            1;
-        index <
-            logical.size();
-        index++
-    ) {
-        const LogicalSnapshotEntry& candidate =
-            logical[index];
+    for (std::size_t index = targetIndex + 1; index < logical.size(); index++) {
+        const LogicalSnapshotEntry& candidate = logical[index];
 
-        if (
-            candidate.unique &&
-            !candidate.key.empty() &&
-            std::find(
-                canonical.begin(),
-                canonical.end(),
-                candidate.key
-            ) !=
-                canonical.end()
-        ) {
-            followingKey =
-                candidate.key;
+        if (candidate.unique && !candidate.key.empty() &&
+            std::find(canonical.begin(), canonical.end(), candidate.key) !=
+                canonical.end()) {
+            followingKey = candidate.key;
 
             break;
         }
     }
 
-    if (
-        precedingKey.empty() &&
-        followingKey.empty()
-    ) {
+    if (precedingKey.empty() && followingKey.empty()) {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(
-        g_canonicalMutex
-    );
+    std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
     if (g_canonicalOrder != canonicalSnapshot) {
         return false;
     }
 
-    if (
-        ContainsCanonicalKeyLocked(
-            targetKey
-        )
-    ) {
+    if (ContainsCanonicalKeyLocked(targetKey)) {
         if (persisted) {
-            *persisted =
-                true;
+            *persisted = true;
         }
 
         return true;
     }
 
     auto precedingIterator =
-        precedingKey.empty()
-            ? g_canonicalOrder.end()
-            : std::find(
-                  g_canonicalOrder.begin(),
-                  g_canonicalOrder.end(),
-                  precedingKey
-              );
+        precedingKey.empty() ? g_canonicalOrder.end()
+                             : std::find(g_canonicalOrder.begin(),
+                                         g_canonicalOrder.end(), precedingKey);
 
     auto followingIterator =
-        followingKey.empty()
-            ? g_canonicalOrder.end()
-            : std::find(
-                  g_canonicalOrder.begin(),
-                  g_canonicalOrder.end(),
-                  followingKey
-              );
+        followingKey.empty() ? g_canonicalOrder.end()
+                             : std::find(g_canonicalOrder.begin(),
+                                         g_canonicalOrder.end(), followingKey);
 
-    if (
-        precedingIterator !=
-            g_canonicalOrder.end() &&
-        followingIterator !=
-            g_canonicalOrder.end() &&
-        precedingIterator >=
-            followingIterator
-    ) {
+    if (precedingIterator != g_canonicalOrder.end() &&
+        followingIterator != g_canonicalOrder.end() &&
+        precedingIterator >= followingIterator) {
         return false;
     }
 
-    if (
-        precedingIterator !=
-        g_canonicalOrder.end()
-    ) {
-        g_canonicalOrder.insert(
-            std::next(
-                precedingIterator
-            ),
-            targetKey
-        );
-    }
-    else if (
-        followingIterator !=
-        g_canonicalOrder.end()
-    ) {
-        g_canonicalOrder.insert(
-            followingIterator,
-            targetKey
-        );
-    }
-    else {
+    if (precedingIterator != g_canonicalOrder.end()) {
+        g_canonicalOrder.insert(std::next(precedingIterator), targetKey);
+    } else if (followingIterator != g_canonicalOrder.end()) {
+        g_canonicalOrder.insert(followingIterator, targetKey);
+    } else {
         return false;
     }
 
-    const bool writeSucceeded =
-        PersistCanonicalOrderLocked();
+    const bool writeSucceeded = PersistCanonicalOrderLocked();
 
     if (!writeSucceeded) {
         g_canonicalOrder = canonicalSnapshot;
     }
 
     if (persisted) {
-        *persisted =
-            writeSucceeded;
+        *persisted = writeSucceeded;
     }
 
     return writeSucceeded;
 }
-void RecordRestoreObservationSkip(const wchar_t* reason, std::uint64_t windowsIdentity);
+void RecordRestoreObservationSkip(const wchar_t* reason,
+                                  std::uint64_t windowsIdentity);
 
-void MoveLiveOverflowIcon(
-    void* manager, void* iconAbi, unsigned int index, void* taskbarModel5
-) {
+void MoveLiveOverflowIcon(void* manager,
+                          void* iconAbi,
+                          unsigned int index,
+                          void* taskbarModel5) {
     if (manager && NotificationAreaIconManager_MoveIcon) {
         void* iconArgument = iconAbi;
-        NotificationAreaIconManager_MoveIcon(
-            manager, &iconArgument, kOverflowLocation, index);
-    } else if (taskbarModel5 && TaskbarModel_MoveNotificationAreaIcon_Original) {
+        NotificationAreaIconManager_MoveIcon(manager, &iconArgument,
+                                             kOverflowLocation, index);
+    } else if (taskbarModel5 &&
+               TaskbarModel_MoveNotificationAreaIcon_Original) {
         TaskbarModel_MoveNotificationAreaIcon_Original(
             taskbarModel5, iconAbi, kOverflowLocation, index);
     }
 }
 
-void HandleNewIcon(
-    void* manager,
-    const LiveIdentityMapping& targetMapping,
-    const std::wstring& targetKey,
-    const std::vector<std::wstring>& canonical,
-    unsigned long long observation,
-    unsigned long long newIcon,
-    void* taskbarModel5 = nullptr
-) {
-    const NewIconBehavior behavior =
-        static_cast<NewIconBehavior>(
-            g_newIconBehavior.load(
-                std::memory_order_acquire
-            )
-        );
+void HandleNewIcon(void* manager,
+                   const LiveIdentityMapping& targetMapping,
+                   const std::wstring& targetKey,
+                   const std::vector<std::wstring>& canonical,
+                   unsigned long long observation,
+                   unsigned long long newIcon,
+                   void* taskbarModel5 = nullptr) {
+    const NewIconBehavior behavior = static_cast<NewIconBehavior>(
+        g_newIconBehavior.load(std::memory_order_acquire));
 
     const std::uint64_t canonicalFingerprint =
-        DiagnosticCanonicalFingerprint(
-            canonical
-        );
+        DiagnosticCanonicalFingerprint(canonical);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_NEW_ICON_CONTEXT "
@@ -6364,31 +4135,16 @@ void HandleNewIcon(
         L"windowsIdentity=%llu "
         L"canonicalFingerprint=%016llX "
         L"targetKey=\"%s\"",
-        observation,
-        newIcon,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        static_cast<unsigned long long>(
-            canonicalFingerprint
-        ),
-        targetKey.c_str()
-    );
+        observation, newIcon,
+        static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        static_cast<unsigned long long>(canonicalFingerprint),
+        targetKey.c_str());
 
     const LiveOverflowSnapshot before =
-        CaptureLiveOverflowSnapshot(
-            targetMapping.abi
-        );
+        CaptureLiveOverflowSnapshot(targetMapping.abi);
 
-    if (
-        !before.valid ||
-        !before.targetFound ||
-        CountOverflowLogicalKey(
-            before,
-            targetKey
-        ) !=
-            1
-    ) {
+    if (!before.valid || !before.targetFound ||
+        CountOverflowLogicalKey(before, targetKey) != 1) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_NEW_ICON "
             L"observation=%llu "
@@ -6397,56 +4153,29 @@ void HandleNewIcon(
             L"behavior=%s "
             L"action=\"leave-windows-default\" "
             L"reason=\"unsafe-live-state\"",
-            observation,
-            newIcon,
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            behavior ==
-                    NewIconBehavior::PlaceAtEnd
-                ? L"place-at-end"
-                : L"windows-default"
-        );
+            observation, newIcon,
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            behavior == NewIconBehavior::PlaceAtEnd ? L"place-at-end"
+                                                    : L"windows-default");
 
         return;
     }
 
-    if (
-        behavior ==
-        NewIconBehavior::WindowsDefault
-    ) {
-        bool persisted =
-            false;
+    if (behavior == NewIconBehavior::WindowsDefault) {
+        bool persisted = false;
 
-        bool adopted =
-            AdoptNewIconAtWindowsDefault(
-                targetKey,
-                canonical,
-                before,
-                &persisted
-            );
+        bool adopted = AdoptNewIconAtWindowsDefault(targetKey, canonical,
+                                                    before, &persisted);
 
-        const wchar_t* adoptionSource =
-            adopted
-                ? L"live-overflow"
-                : L"none";
+        const wchar_t* adoptionSource = adopted ? L"live-overflow" : L"none";
 
-        if (
-            !adopted
-        ) {
-            adopted =
-                AdoptNewIconFromUiOrder(
-                    targetKey,
-                    targetMapping.windowsIdentity,
-                    canonical,
-                    &persisted
-                );
+        if (!adopted) {
+            adopted = AdoptNewIconFromUiOrder(targetKey,
+                                              targetMapping.windowsIdentity,
+                                              canonical, &persisted);
 
-            if (
-                adopted
-            ) {
-                adoptionSource =
-                    L"ui-order";
+            if (adopted) {
+                adoptionSource = L"ui-order";
             }
         }
 
@@ -6461,91 +4190,54 @@ void HandleNewIcon(
             L"adopted=%d "
             L"persisted=%d "
             L"adoptionSource=%s",
-            observation,
-            newIcon,
-            static_cast<unsigned long long>(
-                targetMapping.windowsIdentity
-            ),
-            before.targetIndex,
-            adopted
-                ? 1
-                : 0,
-            persisted
-                ? 1
-                : 0,
-            adoptionSource
-        );
+            observation, newIcon,
+            static_cast<unsigned long long>(targetMapping.windowsIdentity),
+            before.targetIndex, adopted ? 1 : 0, persisted ? 1 : 0,
+            adoptionSource);
 
         return;
     }
 
-    if (
-        before.size ==
-        0
-    ) {
+    if (before.size == 0) {
         return;
     }
 
-    const unsigned int desiredIndex =
-        before.size -
-        1;
+    const unsigned int desiredIndex = before.size - 1;
 
-    bool moveAttempted =
-        false;
+    bool moveAttempted = false;
 
-    bool moveVerified =
-        before.targetIndex ==
-        desiredIndex;
+    bool moveVerified = before.targetIndex == desiredIndex;
 
-    if (
-        !moveVerified &&
+    if (!moveVerified &&
         ((manager && NotificationAreaIconManager_MoveIcon) || taskbarModel5) &&
-        targetMapping.abi
-    ) {
+        targetMapping.abi) {
         if (GetCanonicalOrderSnapshot() != canonical) {
-            TOR_LOG(L"TRAY_ORDER_LOCK_NEW_ICON_SKIPPED "
-                    L"reason=\"canonical-order-changed\"");
+            TOR_LOG(
+                L"TRAY_ORDER_LOCK_NEW_ICON_SKIPPED "
+                L"reason=\"canonical-order-changed\"");
             return;
         }
-        moveAttempted =
-            true;
+        moveAttempted = true;
 
         g_internalMoveDepth++;
 
-        MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex, taskbarModel5);
+        MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex,
+                             taskbarModel5);
 
         g_internalMoveDepth--;
 
         const LiveOverflowSnapshot after =
-            CaptureLiveOverflowSnapshot(
-                targetMapping.abi
-            );
+            CaptureLiveOverflowSnapshot(targetMapping.abi);
 
-        moveVerified =
-            after.valid &&
-            after.targetFound &&
-            CountOverflowLogicalKey(
-                after,
-                targetKey
-            ) ==
-                1 &&
-            after.size >
-                0 &&
-            after.targetIndex ==
-                after.size -
-                1;
+        moveVerified = after.valid && after.targetFound &&
+                       CountOverflowLogicalKey(after, targetKey) == 1 &&
+                       after.size > 0 && after.targetIndex == after.size - 1;
     }
 
-    bool persisted =
-        false;
+    bool persisted = false;
 
-    const bool adopted =
-        moveVerified &&
-        AppendNewCanonicalKeyAtEnd(
-            targetKey,
-            canonical,
-            &persisted
-        );
+    const bool adopted = moveVerified && AppendNewCanonicalKeyAtEnd(
+                                             targetKey, canonical, &persisted);
 
     if (taskbarModel5 && !moveVerified) {
         RecordRestoreObservationSkip(L"scheduled-new-icon-move-unverified",
@@ -6565,168 +4257,101 @@ void HandleNewIcon(
         L"verified=%d "
         L"adopted=%d "
         L"persisted=%d",
-        observation,
-        newIcon,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        before.targetIndex,
-        desiredIndex,
-        moveAttempted
-            ? 1
-            : 0,
-        moveVerified
-            ? 1
-            : 0,
-        adopted
-            ? 1
-            : 0,
-        persisted
-            ? 1
-            : 0
-    );
+        observation, newIcon,
+        static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        before.targetIndex, desiredIndex, moveAttempted ? 1 : 0,
+        moveVerified ? 1 : 0, adopted ? 1 : 0, persisted ? 1 : 0);
 }
-void RecordRestoreObservationSkip(
-    const wchar_t* reason,
-    std::uint64_t windowsIdentity
-) {
+void RecordRestoreObservationSkip(const wchar_t* reason,
+                                  std::uint64_t windowsIdentity) {
     if (windowsIdentity != 0) {
         std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
         if (std::find(g_restoreRetryIdentities.begin(),
-                      g_restoreRetryIdentities.end(), windowsIdentity) ==
-            g_restoreRetryIdentities.end()) {
+                      g_restoreRetryIdentities.end(),
+                      windowsIdentity) == g_restoreRetryIdentities.end()) {
             if (g_restoreRetryIdentities.size() == 64) {
-                g_restoreRetryIdentities.erase(g_restoreRetryIdentities.begin());
+                g_restoreRetryIdentities.erase(
+                    g_restoreRetryIdentities.begin());
             }
             g_restoreRetryIdentities.push_back(windowsIdentity);
         }
         if (std::wcscmp(reason, L"continuity-group-deferred") == 0 &&
-            std::find(g_scheduledRetryIdentities.begin(), g_scheduledRetryIdentities.end(),
+            std::find(g_scheduledRetryIdentities.begin(),
+                      g_scheduledRetryIdentities.end(),
                       windowsIdentity) == g_scheduledRetryIdentities.end()) {
             if (g_scheduledRetryIdentities.size() == 64) {
-                g_scheduledRetryIdentities.erase(g_scheduledRetryIdentities.begin());
+                g_scheduledRetryIdentities.erase(
+                    g_scheduledRetryIdentities.begin());
             }
             g_scheduledRetryIdentities.push_back(windowsIdentity);
         }
     }
     const unsigned long long skip =
-        g_restoreSkipCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_restoreSkipCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_RESTORE_OBSERVATION_SKIPPED "
         L"skip=%llu "
         L"reason=\"%s\" "
         L"windowsIdentity=%llu",
-        skip,
-        reason,
-        static_cast<unsigned long long>(
-            windowsIdentity
-        )
-    );
+        skip, reason, static_cast<unsigned long long>(windowsIdentity));
 }
 
-bool HasSufficientTrustedLiveBaseline(
-    unsigned int liveSize
-) {
-    if (
-        !g_liveBaselineActiveInSession.load(
-            std::memory_order_acquire
-        )
-    ) {
+bool HasSufficientTrustedLiveBaseline(unsigned int liveSize) {
+    if (!g_liveBaselineActiveInSession.load(std::memory_order_acquire)) {
         return false;
     }
 
     const unsigned int baselineSize =
-        g_liveBaselineSize.load(
-            std::memory_order_acquire
-        );
+        g_liveBaselineSize.load(std::memory_order_acquire);
 
-    if (
-        baselineSize < 2 ||
-        baselineSize > 64
-    ) {
+    if (baselineSize < 2 || baselineSize > 64) {
         return false;
     }
 
-    const unsigned int required =
-        std::max(
-            2u,
-            (baselineSize * 3u + 3u) / 4u
-        );
+    const unsigned int required = std::max(2u, (baselineSize * 3u + 3u) / 4u);
 
     return liveSize >= required;
 }
 void RestoreCanonicalRelationForMapping(
     void* manager,
     const LiveIdentityMapping& targetMapping,
-    void* taskbarModel5 = nullptr
-) {
+    void* taskbarModel5 = nullptr) {
     {
         std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
         g_restoreRetryIdentities.erase(
             std::remove(g_restoreRetryIdentities.begin(),
-                        g_restoreRetryIdentities.end(), targetMapping.windowsIdentity),
+                        g_restoreRetryIdentities.end(),
+                        targetMapping.windowsIdentity),
             g_restoreRetryIdentities.end());
     }
-    if (
-        g_internalMoveDepth !=
-            0 ||
-        g_taskbarMoveDepth !=
-            0 ||
-        static_cast<OrderingBehavior>(
-            g_orderingBehavior.load(
-                std::memory_order_acquire
-            )
-        ) !=
-            OrderingBehavior::PreserveManual
-    ) {
+    if (g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(
+            std::memory_order_acquire)) != OrderingBehavior::PreserveManual) {
         return;
     }
 
     const unsigned long long observation =
-        g_restoreObservationCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_restoreObservationCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     const std::wstring targetKey =
-        BuildLogicalKey(
-            targetMapping.windowsIdentity
-        );
+        BuildLogicalKey(targetMapping.windowsIdentity);
 
-    if (
-        targetKey.empty()
-    ) {
-        RecordRestoreObservationSkip(
-            L"target-logical-key-unsupported",
-            targetMapping.windowsIdentity
-        );
+    if (targetKey.empty()) {
+        RecordRestoreObservationSkip(L"target-logical-key-unsupported",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    std::vector<std::wstring> canonical =
-        GetCanonicalOrderSnapshot();
+    std::vector<std::wstring> canonical = GetCanonicalOrderSnapshot();
 
     const ContinuityReconcileResult continuityResult =
-        TryReconcileCanonicalContinuityGroup(
-            targetMapping,
-            targetKey
-        );
+        TryReconcileCanonicalContinuityGroup(targetMapping, targetKey);
 
-    if (
-        continuityResult ==
-            ContinuityReconcileResult::Deferred
-    ) {
-        RecordRestoreObservationSkip(
-            L"continuity-group-deferred",
-            targetMapping.windowsIdentity
-        );
+    if (continuityResult == ContinuityReconcileResult::Deferred) {
+        RecordRestoreObservationSkip(L"continuity-group-deferred",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
@@ -6734,107 +4359,57 @@ void RestoreCanonicalRelationForMapping(
     canonical = GetCanonicalOrderSnapshot();
 
     const std::uint64_t canonicalFingerprint =
-        DiagnosticCanonicalFingerprint(
-            canonical
-        );
+        DiagnosticCanonicalFingerprint(canonical);
 
     const auto canonicalTarget =
-        std::find(
-            canonical.begin(),
-            canonical.end(),
-            targetKey
-        );
+        std::find(canonical.begin(), canonical.end(), targetKey);
 
-    if (
-        canonicalTarget != canonical.end() &&
-        !g_liveBaselineActiveInSession.load(
-            std::memory_order_acquire
-        )
-    ) {
+    if (canonicalTarget != canonical.end() &&
+        !g_liveBaselineActiveInSession.load(std::memory_order_acquire)) {
         RecordRestoreObservationSkip(
             L"canonical-live-baseline-not-active-in-session",
-            targetMapping.windowsIdentity
-        );
+            targetMapping.windowsIdentity);
 
         return;
     }
-    if (
-        canonicalTarget ==
-        canonical.end()
-    ) {
+    if (canonicalTarget == canonical.end()) {
         const unsigned long long newIcon =
-            g_restoreNewIconCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            ) +
-            1;
+            g_restoreNewIconCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
-        HandleNewIcon(
-            manager,
-            targetMapping,
-            targetKey,
-            canonical,
-            observation,
-            newIcon,
-            taskbarModel5
-        );
+        HandleNewIcon(manager, targetMapping, targetKey, canonical, observation,
+                      newIcon, taskbarModel5);
 
         return;
     }
 
     const unsigned long long candidate =
-        g_restoreKnownCandidateCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
+        g_restoreKnownCandidateCount.fetch_add(1, std::memory_order_relaxed) +
         1;
 
-    const std::size_t canonicalIndex =
-        static_cast<std::size_t>(
-            std::distance(
-                canonical.begin(),
-                canonicalTarget
-            )
-        );
+    const std::size_t canonicalIndex = static_cast<std::size_t>(
+        std::distance(canonical.begin(), canonicalTarget));
 
     const LiveOverflowSnapshot before =
-        CaptureLiveOverflowSnapshot(
-            targetMapping.abi
-        );
+        CaptureLiveOverflowSnapshot(targetMapping.abi);
 
-    if (
-        !before.valid
-    ) {
-        RecordRestoreObservationSkip(
-            L"overflow-snapshot-unavailable",
-            targetMapping.windowsIdentity
-        );
+    if (!before.valid) {
+        RecordRestoreObservationSkip(L"overflow-snapshot-unavailable",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    if (
-        !before.targetFound
-    ) {
-        RecordRestoreObservationSkip(
-            L"target-not-in-overflow",
-            targetMapping.windowsIdentity
-        );
+    if (!before.targetFound) {
+        RecordRestoreObservationSkip(L"target-not-in-overflow",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    if (
-        CountOverflowLogicalKey(
-            before,
-            targetKey
-        ) !=
-            1
-    ) {
+    if (CountOverflowLogicalKey(before, targetKey) != 1) {
         RecordRestoreObservationSkip(
             L"target-logical-key-not-unique-in-overflow",
-            targetMapping.windowsIdentity
-        );
+            targetMapping.windowsIdentity);
 
         return;
     }
@@ -6843,85 +4418,50 @@ void RestoreCanonicalRelationForMapping(
     if (before.size > 64 || before.entries.size() != before.size ||
         before.mappedEntries != before.size ||
         std::any_of(before.entries.begin(), before.entries.end(),
-            [](const LiveOverflowEntry& entry) {
-                return !entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty();
-            })) {
-        RecordRestoreObservationSkip(
-            L"incomplete-live-snapshot",
-            targetMapping.windowsIdentity
-        );
+                    [](const LiveOverflowEntry& entry) {
+                        return !entry.mapped || !entry.uniqueLogical ||
+                               entry.logicalKey.empty();
+                    })) {
+        RecordRestoreObservationSkip(L"incomplete-live-snapshot",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    bool precedingFound =
-        false;
+    bool precedingFound = false;
 
-    unsigned int precedingIndex =
-        0;
+    unsigned int precedingIndex = 0;
 
     std::wstring precedingKey;
 
-    for (
-        std::size_t index = canonicalIndex;
-        index >
-            0;
-        index--
-    ) {
-        const std::wstring& candidateKey =
-            canonical[
-                index -
-                1
-            ];
+    for (std::size_t index = canonicalIndex; index > 0; index--) {
+        const std::wstring& candidateKey = canonical[index - 1];
 
-        if (
-            FindUniqueOverflowIndexForKey(
-                before,
-                candidateKey,
-                &precedingIndex
-            )
-        ) {
-            precedingFound =
-                true;
+        if (FindUniqueOverflowIndexForKey(before, candidateKey,
+                                          &precedingIndex)) {
+            precedingFound = true;
 
-            precedingKey =
-                candidateKey;
+            precedingKey = candidateKey;
 
             break;
         }
     }
 
-    bool followingFound =
-        false;
+    bool followingFound = false;
 
-    unsigned int followingIndex =
-        0;
+    unsigned int followingIndex = 0;
 
     std::wstring followingKey;
 
-    for (
-        std::size_t index =
-            canonicalIndex +
-            1;
-        index <
-            canonical.size();
-        index++
-    ) {
-        const std::wstring& candidateKey =
-            canonical[index];
+    for (std::size_t index = canonicalIndex + 1; index < canonical.size();
+         index++) {
+        const std::wstring& candidateKey = canonical[index];
 
-        if (
-            FindUniqueOverflowIndexForKey(
-                before,
-                candidateKey,
-                &followingIndex
-            )
-        ) {
-            followingFound =
-                true;
+        if (FindUniqueOverflowIndexForKey(before, candidateKey,
+                                          &followingIndex)) {
+            followingFound = true;
 
-            followingKey =
-                candidateKey;
+            followingKey = candidateKey;
 
             break;
         }
@@ -6940,125 +4480,60 @@ void RestoreCanonicalRelationForMapping(
         L"precedingFound=%d "
         L"followingFound=%d",
         observation,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        static_cast<unsigned long long>(
-            canonicalIndex
-        ),
-        static_cast<unsigned long long>(
-            canonical.size()
-        ),
-        static_cast<unsigned long long>(
-            canonicalFingerprint
-        ),
+        static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        static_cast<unsigned long long>(canonicalIndex),
+        static_cast<unsigned long long>(canonical.size()),
+        static_cast<unsigned long long>(canonicalFingerprint),
         targetKey.c_str(),
-        precedingKey.empty()
-            ? L"<none>"
-            : precedingKey.c_str(),
-        followingKey.empty()
-            ? L"<none>"
-            : followingKey.c_str(),
-        precedingFound
-            ? 1
-            : 0,
-        followingFound
-            ? 1
-            : 0
-    );
+        precedingKey.empty() ? L"<none>" : precedingKey.c_str(),
+        followingKey.empty() ? L"<none>" : followingKey.c_str(),
+        precedingFound ? 1 : 0, followingFound ? 1 : 0);
 
-    if (
-        !precedingFound &&
-        !followingFound
-    ) {
-        RecordRestoreObservationSkip(
-            L"no-live-canonical-neighbor",
-            targetMapping.windowsIdentity
-        );
+    if (!precedingFound && !followingFound) {
+        RecordRestoreObservationSkip(L"no-live-canonical-neighbor",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    const bool hasCanonicalPredecessor =
-        canonicalIndex >
-        0;
+    const bool hasCanonicalPredecessor = canonicalIndex > 0;
 
-    const bool hasCanonicalFollower =
-        canonicalIndex +
-            1 <
-        canonical.size();
+    const bool hasCanonicalFollower = canonicalIndex + 1 < canonical.size();
 
-    if (
-        (
-            hasCanonicalPredecessor &&
-            !precedingFound
-        ) ||
-        (
-            hasCanonicalFollower &&
-            !followingFound
-        )
-    ) {
-        RecordRestoreObservationSkip(
-            L"incomplete-live-canonical-neighborhood",
-            targetMapping.windowsIdentity
-        );
+    if ((hasCanonicalPredecessor && !precedingFound) ||
+        (hasCanonicalFollower && !followingFound)) {
+        RecordRestoreObservationSkip(L"incomplete-live-canonical-neighborhood",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
-    if (
-        precedingFound &&
-        followingFound &&
-        precedingIndex >=
-            followingIndex
-    ) {
+    if (precedingFound && followingFound && precedingIndex >= followingIndex) {
         RecordRestoreObservationSkip(
             L"live-neighbor-order-conflicts-with-canonical-order",
-            targetMapping.windowsIdentity
-        );
+            targetMapping.windowsIdentity);
 
         return;
     }
 
-    const bool relationSatisfied =
-        IsCanonicalRelationSatisfied(
-            before.targetIndex,
-            precedingFound,
-            precedingIndex,
-            followingFound,
-            followingIndex
-        );
+    const bool relationSatisfied = IsCanonicalRelationSatisfied(
+        before.targetIndex, precedingFound, precedingIndex, followingFound,
+        followingIndex);
 
-    unsigned int desiredIndex =
-        before.targetIndex;
+    unsigned int desiredIndex = before.targetIndex;
 
-    if (
-        !relationSatisfied
-    ) {
-        if (
-            precedingFound
-        ) {
-            desiredIndex =
-                CalculateImmediatelyAfterIndex(
-                    precedingIndex,
-                    before.targetIndex,
-                    before.size
-                );
-        }
-        else {
-            desiredIndex =
-                CalculateImmediatelyBeforeIndex(
-                    followingIndex,
-                    before.targetIndex,
-                    before.size
-                );
+    if (!relationSatisfied) {
+        if (precedingFound) {
+            desiredIndex = CalculateImmediatelyAfterIndex(
+                precedingIndex, before.targetIndex, before.size);
+        } else {
+            desiredIndex = CalculateImmediatelyBeforeIndex(
+                followingIndex, before.targetIndex, before.size);
         }
     }
 
     const bool wouldMove =
-        !relationSatisfied &&
-        desiredIndex !=
-            before.targetIndex;
+        !relationSatisfied && desiredIndex != before.targetIndex;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_RESTORE_OBSERVATION "
@@ -7076,65 +4551,34 @@ void RestoreCanonicalRelationForMapping(
         L"relationSatisfied=%d "
         L"wouldMove=%d "
         L"computedTargetIndex=%u",
-        observation,
-        candidate,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        static_cast<unsigned long long>(
-            canonicalIndex
-        ),
-        before.size,
-        before.mappedEntries,
-        before.targetIndex,
-        precedingFound
-            ? 1
-            : 0,
-        precedingIndex,
-        followingFound
-            ? 1
-            : 0,
-        followingIndex,
-        relationSatisfied
-            ? 1
-            : 0,
-        wouldMove
-            ? 1
-            : 0,
-        desiredIndex
-    );
+        observation, candidate,
+        static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        static_cast<unsigned long long>(canonicalIndex), before.size,
+        before.mappedEntries, before.targetIndex, precedingFound ? 1 : 0,
+        precedingIndex, followingFound ? 1 : 0, followingIndex,
+        relationSatisfied ? 1 : 0, wouldMove ? 1 : 0, desiredIndex);
 
-    if (
-        !wouldMove
-    ) {
+    if (!wouldMove) {
         return;
     }
 
-    if (
-        ((!manager || !NotificationAreaIconManager_MoveIcon) && !taskbarModel5) ||
-        !targetMapping.abi
-    ) {
-        RecordRestoreObservationSkip(
-            L"manager-move-unavailable",
-            targetMapping.windowsIdentity
-        );
+    if (((!manager || !NotificationAreaIconManager_MoveIcon) &&
+         !taskbarModel5) ||
+        !targetMapping.abi) {
+        RecordRestoreObservationSkip(L"manager-move-unavailable",
+                                     targetMapping.windowsIdentity);
 
         return;
     }
 
     if (GetCanonicalOrderSnapshot() != canonical) {
-        RecordRestoreObservationSkip(
-            L"canonical-order-changed", targetMapping.windowsIdentity
-        );
+        RecordRestoreObservationSkip(L"canonical-order-changed",
+                                     targetMapping.windowsIdentity);
         return;
     }
 
     const unsigned long long move =
-        g_restoreMoveAttemptCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_restoreMoveAttemptCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_RESTORE_MOVE_BEGIN "
@@ -7149,138 +4593,75 @@ void RestoreCanonicalRelationForMapping(
         L"precedingIndex=%u "
         L"followingFound=%d "
         L"followingIndex=%u",
-        move,
-        observation,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        manager,
-        targetMapping.abi,
-        before.targetIndex,
-        desiredIndex,
-        precedingFound
-            ? 1
-            : 0,
-        precedingIndex,
-        followingFound
-            ? 1
-            : 0,
-        followingIndex
-    );
+        move, observation,
+        static_cast<unsigned long long>(targetMapping.windowsIdentity), manager,
+        targetMapping.abi, before.targetIndex, desiredIndex,
+        precedingFound ? 1 : 0, precedingIndex, followingFound ? 1 : 0,
+        followingIndex);
 
     g_internalMoveDepth++;
 
-    MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex, taskbarModel5);
+    MoveLiveOverflowIcon(manager, targetMapping.abi, desiredIndex,
+                         taskbarModel5);
 
     g_internalMoveDepth--;
 
     const LiveOverflowSnapshot after =
-        CaptureLiveOverflowSnapshot(
-            targetMapping.abi
-        );
+        CaptureLiveOverflowSnapshot(targetMapping.abi);
 
     const bool targetUniqueAfter =
-        after.valid &&
-        after.targetFound &&
-        CountOverflowLogicalKey(
-            after,
-            targetKey
-        ) ==
-            1;
+        after.valid && after.targetFound &&
+        CountOverflowLogicalKey(after, targetKey) == 1;
 
-    bool precedingFoundAfter =
-        false;
+    bool precedingFoundAfter = false;
 
-    unsigned int precedingIndexAfter =
-        0;
+    unsigned int precedingIndexAfter = 0;
 
-    if (
-        !precedingKey.empty()
-    ) {
-        precedingFoundAfter =
-            FindUniqueOverflowIndexForKey(
-                after,
-                precedingKey,
-                &precedingIndexAfter
-            );
+    if (!precedingKey.empty()) {
+        precedingFoundAfter = FindUniqueOverflowIndexForKey(
+            after, precedingKey, &precedingIndexAfter);
     }
 
-    bool followingFoundAfter =
-        false;
+    bool followingFoundAfter = false;
 
-    unsigned int followingIndexAfter =
-        0;
+    unsigned int followingIndexAfter = 0;
 
-    if (
-        !followingKey.empty()
-    ) {
-        followingFoundAfter =
-            FindUniqueOverflowIndexForKey(
-                after,
-                followingKey,
-                &followingIndexAfter
-            );
+    if (!followingKey.empty()) {
+        followingFoundAfter = FindUniqueOverflowIndexForKey(
+            after, followingKey, &followingIndexAfter);
     }
 
     const bool expectedNeighborsPresentAfter =
-        (
-            precedingKey.empty() ||
-            precedingFoundAfter
-        ) &&
-        (
-            followingKey.empty() ||
-            followingFoundAfter
-        );
+        (precedingKey.empty() || precedingFoundAfter) &&
+        (followingKey.empty() || followingFoundAfter);
 
     const bool neighborConflictAfter =
-        precedingFoundAfter &&
-        followingFoundAfter &&
-        precedingIndexAfter >=
-            followingIndexAfter;
+        precedingFoundAfter && followingFoundAfter &&
+        precedingIndexAfter >= followingIndexAfter;
 
     const bool relationRestored =
-        targetUniqueAfter &&
-        expectedNeighborsPresentAfter &&
+        targetUniqueAfter && expectedNeighborsPresentAfter &&
         !neighborConflictAfter &&
-        IsCanonicalRelationSatisfied(
-            after.targetIndex,
-            precedingFoundAfter,
-            precedingIndexAfter,
-            followingFoundAfter,
-            followingIndexAfter
-        );
+        IsCanonicalRelationSatisfied(after.targetIndex, precedingFoundAfter,
+                                     precedingIndexAfter, followingFoundAfter,
+                                     followingIndexAfter);
 
-    const bool moveObserved =
-        after.valid &&
-        after.targetFound &&
-        after.targetIndex !=
-            before.targetIndex;
+    const bool moveObserved = after.valid && after.targetFound &&
+                              after.targetIndex != before.targetIndex;
 
-    if (
-        moveObserved
-    ) {
-        g_restoreMoveObservedCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        );
+    if (moveObserved) {
+        g_restoreMoveObservedCount.fetch_add(1, std::memory_order_relaxed);
     }
 
-    const bool verified =
-        moveObserved &&
-        relationRestored;
+    const bool verified = moveObserved && relationRestored;
 
     if (taskbarModel5 && !relationRestored) {
         RecordRestoreObservationSkip(L"scheduled-move-unverified",
                                      targetMapping.windowsIdentity);
     }
 
-    if (
-        verified
-    ) {
-        g_restoreMoveVerifiedCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        );
+    if (verified) {
+        g_restoreMoveVerifiedCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     TOR_LOG(
@@ -7299,37 +4680,12 @@ void RestoreCanonicalRelationForMapping(
         L"followingIndexAfter=%u "
         L"relationRestored=%d "
         L"verified=%d",
-        move,
-        static_cast<unsigned long long>(
-            targetMapping.windowsIdentity
-        ),
-        before.targetIndex,
-        desiredIndex,
-        after.valid
-            ? 1
-            : 0,
-        after.targetFound
-            ? 1
-            : 0,
-        after.targetIndex,
-        moveObserved
-            ? 1
-            : 0,
-        precedingFoundAfter
-            ? 1
-            : 0,
-        precedingIndexAfter,
-        followingFoundAfter
-            ? 1
-            : 0,
-        followingIndexAfter,
-        relationRestored
-            ? 1
-            : 0,
-        verified
-            ? 1
-            : 0
-    );
+        move, static_cast<unsigned long long>(targetMapping.windowsIdentity),
+        before.targetIndex, desiredIndex, after.valid ? 1 : 0,
+        after.targetFound ? 1 : 0, after.targetIndex, moveObserved ? 1 : 0,
+        precedingFoundAfter ? 1 : 0, precedingIndexAfter,
+        followingFoundAfter ? 1 : 0, followingIndexAfter,
+        relationRestored ? 1 : 0, verified ? 1 : 0);
 }
 
 void RestoreCanonicalRelation(void* manager, void* iconImplementation) {
@@ -7347,10 +4703,8 @@ void RestoreCanonicalRelation(void* manager, void* iconImplementation) {
 // A bounded, event-driven second pass for icons whose individual restore
 // was skipped because the other live icons were not yet in canonical order.
 // Never retain ABI pointers beyond the immediate move that uses them.
-void* AcquireCurrentOverflowIconAtIndex(
-    unsigned int index,
-    const LiveOverflowEntry& expected
-) {
+void* AcquireCurrentOverflowIconAtIndex(unsigned int index,
+                                        const LiveOverflowEntry& expected) {
     void* model = g_taskbarModel6.load(std::memory_order_acquire);
     if (!model || !TaskbarModel_GetOverflowIcons_Original ||
         !g_notificationAreaIconVectorId) {
@@ -7359,16 +4713,15 @@ void* AcquireCurrentOverflowIconAtIndex(
 
     void* collectionAbi = nullptr;
     const HRESULT getterResult = static_cast<HRESULT>(
-        TaskbarModel_GetOverflowIcons_Original(model, &collectionAbi)
-    );
+        TaskbarModel_GetOverflowIcons_Original(model, &collectionAbi));
     if (FAILED(getterResult) || !collectionAbi) {
         return nullptr;
     }
 
     void* vectorAbi = nullptr;
-    const HRESULT queryResult = reinterpret_cast<IUnknown*>(
-        collectionAbi
-    )->QueryInterface(*g_notificationAreaIconVectorId, &vectorAbi);
+    const HRESULT queryResult =
+        reinterpret_cast<IUnknown*>(collectionAbi)
+            ->QueryInterface(*g_notificationAreaIconVectorId, &vectorAbi);
 
     if (FAILED(queryResult) || !vectorAbi) {
         reinterpret_cast<IUnknown*>(collectionAbi)->Release();
@@ -7407,9 +4760,9 @@ void* AcquireCurrentOverflowIconAtIndex(
 void RetryDeferredLiveContinuity(
     void* manager,
     const std::vector<std::uint64_t>* scheduled = nullptr,
-    void* taskbarModel5 = nullptr
-) {
-    if ((!manager && !taskbarModel5) || g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
+    void* taskbarModel5 = nullptr) {
+    if ((!manager && !taskbarModel5) || g_internalMoveDepth != 0 ||
+        g_taskbarMoveDepth != 0 ||
         static_cast<OrderingBehavior>(g_orderingBehavior.load(
             std::memory_order_acquire)) != OrderingBehavior::PreserveManual) {
         return;
@@ -7418,8 +4771,7 @@ void RetryDeferredLiveContinuity(
     std::vector<std::uint64_t> attempted;
     for (unsigned int attempt = 0; attempt < 64; ++attempt) {
         const LiveOverflowSnapshot live = CaptureLiveOverflowSnapshot(nullptr);
-        if (!live.valid || live.size > 64 ||
-            live.entries.size() != live.size ||
+        if (!live.valid || live.size > 64 || live.entries.size() != live.size ||
             live.mappedEntries != live.size) {
             return;
         }
@@ -7432,13 +4784,15 @@ void RetryDeferredLiveContinuity(
         bool retried = false;
         for (unsigned int index = 0; index < live.size; ++index) {
             const LiveOverflowEntry& entry = live.entries[index];
-            if (!entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty() ||
-                (scheduled && std::find(scheduled->begin(), scheduled->end(),
-                                       entry.windowsIdentity) == scheduled->end()) ||
-                std::find(pending.begin(), pending.end(), entry.windowsIdentity) ==
-                    pending.end() ||
-                std::find(attempted.begin(), attempted.end(), entry.windowsIdentity) !=
-                    attempted.end()) {
+            if (!entry.mapped || !entry.uniqueLogical ||
+                entry.logicalKey.empty() ||
+                (scheduled &&
+                 std::find(scheduled->begin(), scheduled->end(),
+                           entry.windowsIdentity) == scheduled->end()) ||
+                std::find(pending.begin(), pending.end(),
+                          entry.windowsIdentity) == pending.end() ||
+                std::find(attempted.begin(), attempted.end(),
+                          entry.windowsIdentity) != attempted.end()) {
                 continue;
             }
 
@@ -7448,7 +4802,8 @@ void RetryDeferredLiveContinuity(
                 LiveIdentityMapping mapping;
                 if (LookupLiveMapping(abi, &mapping) &&
                     mapping.windowsIdentity == entry.windowsIdentity) {
-                    RestoreCanonicalRelationForMapping(manager, mapping, taskbarModel5);
+                    RestoreCanonicalRelationForMapping(manager, mapping,
+                                                       taskbarModel5);
                 }
                 reinterpret_cast<IUnknown*>(abi)->Release();
             }
@@ -7467,27 +4822,36 @@ UINT_PTR DeferredLiveRetryTimerId() {
 
 std::vector<std::uint64_t> GetScheduledLiveRetryIdentities() {
     std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
-    g_scheduledRetryIdentities.erase(std::remove_if(
-        g_scheduledRetryIdentities.begin(), g_scheduledRetryIdentities.end(),
-        [](std::uint64_t identity) {
-            return std::find(g_restoreRetryIdentities.begin(), g_restoreRetryIdentities.end(),
-                             identity) == g_restoreRetryIdentities.end();
-        }), g_scheduledRetryIdentities.end());
+    g_scheduledRetryIdentities.erase(
+        std::remove_if(g_scheduledRetryIdentities.begin(),
+                       g_scheduledRetryIdentities.end(),
+                       [](std::uint64_t identity) {
+                           return std::find(g_restoreRetryIdentities.begin(),
+                                            g_restoreRetryIdentities.end(),
+                                            identity) ==
+                                  g_restoreRetryIdentities.end();
+                       }),
+        g_scheduledRetryIdentities.end());
     return g_scheduledRetryIdentities;
 }
 
 void ArmDeferredLiveRetryTimer(HWND window) {
-    const UINT delay = g_deferredRetryAttempts < 4 ? 250 :
-        g_deferredRetryAttempts < 12 ? 1000 : 5000;
-    g_deferredRetryTimer = SetTimer(window, DeferredLiveRetryTimerId(), delay, nullptr);
+    const UINT delay = g_deferredRetryAttempts < 4    ? 250
+                       : g_deferredRetryAttempts < 12 ? 1000
+                                                      : 5000;
+    g_deferredRetryTimer =
+        SetTimer(window, DeferredLiveRetryTimerId(), delay, nullptr);
     if (!g_deferredRetryTimer) {
-        TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"timer-failed\"");
+        TOR_LOG(
+            L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"timer-failed\"");
     }
 }
 
-LRESULT CALLBACK DeferredLiveRetryWindowSubclass(
-    HWND window, UINT message, WPARAM wParam, LPARAM lParam, DWORD_PTR
-) {
+LRESULT CALLBACK DeferredLiveRetryWindowSubclass(HWND window,
+                                                 UINT message,
+                                                 WPARAM wParam,
+                                                 LPARAM lParam,
+                                                 DWORD_PTR) {
     if (message == WM_NCDESTROY || message == kDeferredRetryStopMessage) {
         if (g_deferredRetryTimer) {
             KillTimer(window, DeferredLiveRetryTimerId());
@@ -7506,8 +4870,8 @@ LRESULT CALLBACK DeferredLiveRetryWindowSubclass(
     KillTimer(window, DeferredLiveRetryTimerId());
     g_deferredRetryTimer = 0;
     if (g_deferredRetryStopping.load(std::memory_order_acquire) ||
-        static_cast<OrderingBehavior>(g_orderingBehavior.load(std::memory_order_acquire)) !=
-            OrderingBehavior::PreserveManual) {
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(
+            std::memory_order_acquire)) != OrderingBehavior::PreserveManual) {
         return 0;
     }
 
@@ -7523,10 +4887,12 @@ LRESULT CALLBACK DeferredLiveRetryWindowSubclass(
         std::lock_guard<std::mutex> modelLock(g_taskbarModelMutex);
         void* model = g_taskbarModel6.load(std::memory_order_acquire);
         if (model && g_taskbarModel5InterfaceId &&
-            g_taskbarModelThreadId.load(std::memory_order_acquire) == GetCurrentThreadId() &&
+            g_taskbarModelThreadId.load(std::memory_order_acquire) ==
+                GetCurrentThreadId() &&
             g_internalMoveDepth == 0 && g_taskbarMoveDepth == 0) {
-            const HRESULT result = reinterpret_cast<IUnknown*>(model)->QueryInterface(
-                *g_taskbarModel5InterfaceId, &model5);
+            const HRESULT result =
+                reinterpret_cast<IUnknown*>(model)->QueryInterface(
+                    *g_taskbarModel5InterfaceId, &model5);
             if (FAILED(result) && model5) {
                 reinterpret_cast<IUnknown*>(model5)->Release();
                 model5 = nullptr;
@@ -7540,10 +4906,13 @@ LRESULT CALLBACK DeferredLiveRetryWindowSubclass(
         reinterpret_cast<IUnknown*>(model5)->Release();
     }
     const auto remaining = GetScheduledLiveRetryIdentities();
-    TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY attempt=%u remaining=%llu exhausted=%d",
-            g_deferredRetryAttempts, static_cast<unsigned long long>(remaining.size()),
-            g_deferredRetryAttempts >= kDeferredRetryMaxAttempts ? 1 : 0);
-    if (!remaining.empty() && g_deferredRetryAttempts < kDeferredRetryMaxAttempts &&
+    TOR_LOG(
+        L"TRAY_ORDER_LOCK_SCHEDULED_RETRY attempt=%u remaining=%llu exhausted=%d",
+        g_deferredRetryAttempts,
+        static_cast<unsigned long long>(remaining.size()),
+        g_deferredRetryAttempts >= kDeferredRetryMaxAttempts ? 1 : 0);
+    if (!remaining.empty() &&
+        g_deferredRetryAttempts < kDeferredRetryMaxAttempts &&
         !g_deferredRetryStopping.load(std::memory_order_acquire)) {
         ArmDeferredLiveRetryTimer(window);
     }
@@ -7555,26 +4924,32 @@ HWND FindCurrentProcessTaskbarWindow();
 void ScheduleDeferredLiveRetry() {
     if (g_deferredRetryStopping.load(std::memory_order_acquire) ||
         g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
-        !g_taskbarModel5InterfaceId || !TaskbarModel_MoveNotificationAreaIcon_Original ||
-        static_cast<OrderingBehavior>(g_orderingBehavior.load(std::memory_order_acquire)) !=
-            OrderingBehavior::PreserveManual ||
+        !g_taskbarModel5InterfaceId ||
+        !TaskbarModel_MoveNotificationAreaIcon_Original ||
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(
+            std::memory_order_acquire)) != OrderingBehavior::PreserveManual ||
         GetScheduledLiveRetryIdentities().empty()) {
         return;
     }
     HWND window = FindCurrentProcessTaskbarWindow();
-    if (!window || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId() ||
-        g_taskbarModelThreadId.load(std::memory_order_acquire) != GetCurrentThreadId()) {
-        TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"different-ui-thread\"");
+    if (!window ||
+        GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId() ||
+        g_taskbarModelThreadId.load(std::memory_order_acquire) !=
+            GetCurrentThreadId()) {
+        TOR_LOG(
+            L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"different-ui-thread\"");
         return;
     }
     std::lock_guard<std::mutex> windowLock(g_restoreRetryMutex);
-    if (g_deferredRetryStopping.load(std::memory_order_acquire) || g_deferredRetryTimer) {
+    if (g_deferredRetryStopping.load(std::memory_order_acquire) ||
+        g_deferredRetryTimer) {
         return;
     }
     if (!g_deferredRetryWindow.load(std::memory_order_acquire)) {
         if (!WindhawkUtils::SetWindowSubclassFromAnyThread(
                 window, DeferredLiveRetryWindowSubclass, 0)) {
-            TOR_LOG(L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"subclass-failed\"");
+            TOR_LOG(
+                L"TRAY_ORDER_LOCK_SCHEDULED_RETRY_UNAVAILABLE reason=\"subclass-failed\"");
             return;
         }
         g_deferredRetryWindow.store(window, std::memory_order_release);
@@ -7588,110 +4963,88 @@ void StopDeferredLiveRetry() {
     HWND window = nullptr;
     {
         std::lock_guard<std::mutex> windowLock(g_restoreRetryMutex);
-        window = g_deferredRetryWindow.exchange(nullptr, std::memory_order_acq_rel);
+        window =
+            g_deferredRetryWindow.exchange(nullptr, std::memory_order_acq_rel);
     }
     if (window) {
         // Synchronize with the UI callback before releasing the cached model or DLL.
         SendMessageW(window, kDeferredRetryStopMessage, 0, 0);
-        WindhawkUtils::RemoveWindowSubclassFromAnyThread(window, DeferredLiveRetryWindowSubclass);
+        WindhawkUtils::RemoveWindowSubclassFromAnyThread(
+            window, DeferredLiveRetryWindowSubclass);
     }
 }
 
-void ReconcileKnownLiveOverflowOrder(
-    void* manager,
-    unsigned long long visibleAddCall
-) {
+void ReconcileKnownLiveOverflowOrder(void* manager,
+                                     unsigned long long visibleAddCall) {
     if (!manager || !NotificationAreaIconManager_MoveIcon ||
         g_internalMoveDepth != 0 || g_taskbarMoveDepth != 0 ||
-        static_cast<OrderingBehavior>(
-            g_orderingBehavior.load(std::memory_order_acquire)) !=
-            OrderingBehavior::PreserveManual) {
+        static_cast<OrderingBehavior>(g_orderingBehavior.load(
+            std::memory_order_acquire)) != OrderingBehavior::PreserveManual) {
         return;
     }
 
-    if (
-        !g_liveBaselineActiveInSession.load(
-            std::memory_order_acquire
-        )
-    ) {
+    if (!g_liveBaselineActiveInSession.load(std::memory_order_acquire)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_LIVE_RECONCILE_SKIPPED "
             L"reason=\"canonical-live-baseline-not-established\" "
             L"call=%llu",
-            visibleAddCall
-        );
+            visibleAddCall);
 
         return;
     }
 
     constexpr unsigned int kMaxSweepIcons = 64;
-    const std::vector<std::wstring> canonical =
-        GetCanonicalOrderSnapshot();
-    const LiveOverflowSnapshot initial =
-        CaptureLiveOverflowSnapshot(nullptr);
+    const std::vector<std::wstring> canonical = GetCanonicalOrderSnapshot();
+    const LiveOverflowSnapshot initial = CaptureLiveOverflowSnapshot(nullptr);
 
     // Never operate on unmapped, unknown, or duplicate live identities.
     // Hot reload commonly has unmapped existing objects: that is a no-op.
-    if (!initial.valid || initial.size < 2 ||
-        initial.size > kMaxSweepIcons ||
+    if (!initial.valid || initial.size < 2 || initial.size > kMaxSweepIcons ||
         initial.entries.size() != initial.size ||
         initial.mappedEntries != initial.size) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_LIVE_RECONCILE_SKIPPED "
             L"reason=\"incomplete-live-snapshot\" call=%llu "
             L"valid=%d size=%u mapped=%u",
-            visibleAddCall, initial.valid ? 1 : 0,
-            initial.size, initial.mappedEntries
-        );
+            visibleAddCall, initial.valid ? 1 : 0, initial.size,
+            initial.mappedEntries);
         return;
     }
 
-    if (
-        !HasSufficientTrustedLiveBaseline(
-            initial.size
-        )
-    ) {
+    if (!HasSufficientTrustedLiveBaseline(initial.size)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_LIVE_RECONCILE_SKIPPED "
             L"reason=\"waiting-for-live-baseline-quorum\" "
             L"call=%llu size=%u baselineSize=%u",
-            visibleAddCall,
-            initial.size,
-            g_liveBaselineSize.load(
-                std::memory_order_acquire
-            )
-        );
+            visibleAddCall, initial.size,
+            g_liveBaselineSize.load(std::memory_order_acquire));
 
         return;
     }
 
     for (const LiveOverflowEntry& entry : initial.entries) {
-        if (!entry.mapped || !entry.uniqueLogical ||
-            entry.logicalKey.empty() ||
-            std::count(canonical.begin(), canonical.end(),
-                       entry.logicalKey) != 1) {
+        if (!entry.mapped || !entry.uniqueLogical || entry.logicalKey.empty() ||
+            std::count(canonical.begin(), canonical.end(), entry.logicalKey) !=
+                1) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_LIVE_RECONCILE_SKIPPED "
                 L"reason=\"unknown-or-nonunique-logical-key\" "
                 L"call=%llu identity=%llu",
                 visibleAddCall,
-                static_cast<unsigned long long>(entry.windowsIdentity)
-            );
+                static_cast<unsigned long long>(entry.windowsIdentity));
             return;
         }
     }
 
     std::vector<LiveOverflowEntry> desired = initial.entries;
-    std::sort(
-        desired.begin(), desired.end(),
-        [&canonical](const LiveOverflowEntry& left,
-                     const LiveOverflowEntry& right) {
-            return std::find(canonical.begin(), canonical.end(),
-                             left.logicalKey) <
-                   std::find(canonical.begin(), canonical.end(),
-                             right.logicalKey);
-        }
-    );
+    std::sort(desired.begin(), desired.end(),
+              [&canonical](const LiveOverflowEntry& left,
+                           const LiveOverflowEntry& right) {
+                  return std::find(canonical.begin(), canonical.end(),
+                                   left.logicalKey) <
+                         std::find(canonical.begin(), canonical.end(),
+                                   right.logicalKey);
+              });
 
     bool anyConflict = false;
     for (std::size_t i = 0; i < desired.size(); ++i) {
@@ -7710,8 +5063,7 @@ void ReconcileKnownLiveOverflowOrder(
     std::vector<bool> metadataValid(initial.size, false);
     for (std::size_t i = 0; i < initial.entries.size(); ++i) {
         metadataValid[i] = BuildContinuityIdentityMetadata(
-            initial.entries[i].windowsIdentity, &metadata[i]
-        );
+            initial.entries[i].windowsIdentity, &metadata[i]);
     }
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (!metadataValid[i]) {
@@ -7728,8 +5080,7 @@ void ReconcileKnownLiveOverflowOrder(
                     static_cast<unsigned long long>(
                         initial.entries[i].windowsIdentity),
                     static_cast<unsigned long long>(
-                        initial.entries[j].windowsIdentity)
-                );
+                        initial.entries[j].windowsIdentity));
                 return;
             }
         }
@@ -7740,8 +5091,7 @@ void ReconcileKnownLiveOverflowOrder(
         L"call=%llu overflowSize=%u canonicalFingerprint=%016llX",
         visibleAddCall, initial.size,
         static_cast<unsigned long long>(
-            DiagnosticCanonicalFingerprint(canonical))
-    );
+            DiagnosticCanonicalFingerprint(canonical)));
 
     std::vector<LiveOverflowEntry> observed = initial.entries;
     unsigned int verifiedMoves = 0;
@@ -7749,15 +5099,14 @@ void ReconcileKnownLiveOverflowOrder(
     // Stable insertion: a maximum of size-1 verified moves, with one attempt
     // per position. If Windows disagrees with the predicted entire sequence,
     // stop immediately; do not retry or guess.
-    for (std::size_t correctIndex = 0;
-         correctIndex < desired.size(); ++correctIndex) {
+    for (std::size_t correctIndex = 0; correctIndex < desired.size();
+         ++correctIndex) {
         if (GetCanonicalOrderSnapshot() != canonical) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_LIVE_RECONCILE_STOP "
                 L"reason=\"canonical-changed\" call=%llu "
                 L"verifiedMoves=%u",
-                visibleAddCall, verifiedMoves
-            );
+                visibleAddCall, verifiedMoves);
             return;
         }
         if (observed[correctIndex].logicalKey ==
@@ -7776,14 +5125,12 @@ void ReconcileKnownLiveOverflowOrder(
                 L"TRAY_ORDER_LOCK_LIVE_RECONCILE_STOP "
                 L"reason=\"desired-key-not-live\" call=%llu "
                 L"verifiedMoves=%u",
-                visibleAddCall, verifiedMoves
-            );
+                visibleAddCall, verifiedMoves);
             return;
         }
 
         void* liveAbi = AcquireCurrentOverflowIconAtIndex(
-            static_cast<unsigned int>(sourceIndex), observed[sourceIndex]
-        );
+            static_cast<unsigned int>(sourceIndex), observed[sourceIndex]);
         if (!liveAbi) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_LIVE_RECONCILE_STOP "
@@ -7792,8 +5139,7 @@ void ReconcileKnownLiveOverflowOrder(
                 visibleAddCall,
                 static_cast<unsigned long long>(
                     observed[sourceIndex].windowsIdentity),
-                verifiedMoves
-            );
+                verifiedMoves);
             return;
         }
 
@@ -7808,25 +5154,21 @@ void ReconcileKnownLiveOverflowOrder(
         g_internalMoveDepth++;
         NotificationAreaIconManager_MoveIcon(
             manager, &iconArgumentStorage, kOverflowLocation,
-            static_cast<unsigned int>(correctIndex)
-        );
+            static_cast<unsigned int>(correctIndex));
         g_internalMoveDepth--;
         reinterpret_cast<IUnknown*>(liveAbi)->Release();
 
-        const LiveOverflowSnapshot after =
-            CaptureLiveOverflowSnapshot(nullptr);
-        bool verified = after.valid &&
-            after.size == initial.size &&
-            after.mappedEntries == after.size &&
-            after.entries.size() == predicted.size();
+        const LiveOverflowSnapshot after = CaptureLiveOverflowSnapshot(nullptr);
+        bool verified = after.valid && after.size == initial.size &&
+                        after.mappedEntries == after.size &&
+                        after.entries.size() == predicted.size();
         if (verified) {
             for (std::size_t i = 0; i < predicted.size(); ++i) {
                 if (!after.entries[i].mapped ||
                     !after.entries[i].uniqueLogical ||
                     after.entries[i].windowsIdentity !=
                         predicted[i].windowsIdentity ||
-                    after.entries[i].logicalKey !=
-                        predicted[i].logicalKey) {
+                    after.entries[i].logicalKey != predicted[i].logicalKey) {
                     verified = false;
                     break;
                 }
@@ -7837,19 +5179,15 @@ void ReconcileKnownLiveOverflowOrder(
             L"TRAY_ORDER_LOCK_LIVE_RECONCILE_MOVE_COMPLETE "
             L"call=%llu identity=%llu fromIndex=%u toIndex=%u "
             L"verified=%d",
-            visibleAddCall,
-            static_cast<unsigned long long>(movedIdentity),
+            visibleAddCall, static_cast<unsigned long long>(movedIdentity),
             static_cast<unsigned int>(sourceIndex),
-            static_cast<unsigned int>(correctIndex),
-            verified ? 1 : 0
-        );
+            static_cast<unsigned int>(correctIndex), verified ? 1 : 0);
         if (!verified) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_LIVE_RECONCILE_STOP "
                 L"reason=\"move-not-verified\" call=%llu "
                 L"verifiedMoves=%u",
-                visibleAddCall, verifiedMoves
-            );
+                visibleAddCall, verifiedMoves);
             return;
         }
 
@@ -7860,33 +5198,19 @@ void ReconcileKnownLiveOverflowOrder(
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_RECONCILE_COMPLETE "
         L"call=%llu verifiedMoves=%u overflowSize=%u",
-        visibleAddCall, verifiedMoves, initial.size
-    );
+        visibleAddCall, verifiedMoves, initial.size);
 }
-void __cdecl
-NotificationAreaIconManager_AddVisible_Hook(
+void __cdecl NotificationAreaIconManager_AddVisible_Hook(
     void* pThis,
-    void* iconImplementation
-) {
+    void* iconImplementation) {
     const unsigned long long callNumber =
-        g_visibleAddCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_visibleAddCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
-    NotificationAreaIconManager_AddVisible_Original(
-        pThis,
-        iconImplementation
-    );
+    NotificationAreaIconManager_AddVisible_Original(pThis, iconImplementation);
 
-    const bool internalMove =
-        g_internalMoveDepth !=
-        0;
+    const bool internalMove = g_internalMoveDepth != 0;
 
-    const bool taskbarMove =
-        g_taskbarMoveDepth !=
-        0;
+    const bool taskbarMove = g_taskbarMoveDepth != 0;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_VISIBLE_ADD "
@@ -7895,25 +5219,13 @@ NotificationAreaIconManager_AddVisible_Hook(
         L"implementation=%p "
         L"internalMove=%d "
         L"taskbarMove=%d",
-        callNumber,
-        pThis,
-        iconImplementation,
-        internalMove
-            ? 1
-            : 0,
-        taskbarMove
-            ? 1
-            : 0
-    );
+        callNumber, pThis, iconImplementation, internalMove ? 1 : 0,
+        taskbarMove ? 1 : 0);
 
-    if (
-        taskbarMove
-    ) {
+    if (taskbarMove) {
         const unsigned long long suppressed =
             g_restoreSuppressedTaskbarMoveCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            ) +
+                1, std::memory_order_relaxed) +
             1;
 
         TOR_LOG(
@@ -7922,104 +5234,54 @@ NotificationAreaIconManager_AddVisible_Hook(
             L"reason=\"taskbar-move-in-progress\" "
             L"manager=%p "
             L"implementation=%p",
-            suppressed,
-            pThis,
-            iconImplementation
-        );
+            suppressed, pThis, iconImplementation);
 
         return;
     }
 
-    RestoreCanonicalRelation(
-        pThis,
-        iconImplementation
-    );
+    RestoreCanonicalRelation(pThis, iconImplementation);
 
     RetryDeferredLiveContinuity(pThis);
 
-    ReconcileKnownLiveOverflowOrder(
-        pThis,
-        callNumber
-    );
+    ReconcileKnownLiveOverflowOrder(pThis, callNumber);
 
     ScheduleDeferredLiveRetry();
 }
-int __cdecl
-TaskbarModel_GetOverflowIcons_Hook(
-    void* pThis,
-    void** result
-) {
-    g_overflowGetterCount.fetch_add(
-        1,
-        std::memory_order_relaxed
-    );
+int __cdecl TaskbarModel_GetOverflowIcons_Hook(void* pThis, void** result) {
+    g_overflowGetterCount.fetch_add(1, std::memory_order_relaxed);
 
     const int originalResult =
-        TaskbarModel_GetOverflowIcons_Original(
-            pThis,
-            result
-        );
+        TaskbarModel_GetOverflowIcons_Original(pThis, result);
 
-    if (
-        SUCCEEDED(
-            static_cast<HRESULT>(
-                originalResult
-            )
-        ) &&
-        result &&
-        *result
-    ) {
-        CacheTaskbarModel6(
-            pThis
-        );
+    if (SUCCEEDED(static_cast<HRESULT>(originalResult)) && result && *result) {
+        CacheTaskbarModel6(pThis);
     }
 
     return originalResult;
 }
-void __cdecl
-NotificationAreaIcon2_Constructor_Hook(
+void __cdecl NotificationAreaIcon2_Constructor_Hook(
     void* pThis,
     void* identityRvalueReference,
-    void* settingsPairReference
-) {
+    void* settingsPairReference) {
     const unsigned long long callNumber =
-        g_liveConstructorCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_liveConstructorCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
-    std::uint64_t windowsIdentity =
-        0;
+    std::uint64_t windowsIdentity = 0;
 
-    if (
-        settingsPairReference
-    ) {
-        std::memcpy(
-            &windowsIdentity,
-            settingsPairReference,
-            sizeof(
-                windowsIdentity
-            )
-        );
+    if (settingsPairReference) {
+        std::memcpy(&windowsIdentity, settingsPairReference,
+                    sizeof(windowsIdentity));
     }
 
-    NotificationAreaIcon2_Constructor_Original(
-        pThis,
-        identityRvalueReference,
-        settingsPairReference
-    );
+    NotificationAreaIcon2_Constructor_Original(pThis, identityRvalueReference,
+                                               settingsPairReference);
 
-    void* queriedAbi =
-        nullptr;
+    void* queriedAbi = nullptr;
 
-    HRESULT queryResult =
-        E_FAIL;
+    HRESULT queryResult = E_FAIL;
 
-    if (
-        NotificationAreaIcon_QueryInterface &&
-        g_notificationAreaIconInterfaceId
-    ) {
+    if (NotificationAreaIcon_QueryInterface &&
+        g_notificationAreaIconInterfaceId) {
         bool safeToCall = true;
         void* queryObject = pThis;
 
@@ -8033,112 +5295,83 @@ NotificationAreaIcon2_Constructor_Hook(
 
                 MEMORY_BASIC_INFORMATION info{};
 
-                if (
-                    VirtualQuery(address, &info, sizeof(info)) != sizeof(info) ||
+                if (VirtualQuery(address, &info, sizeof(info)) !=
+                        sizeof(info) ||
                     info.State != MEM_COMMIT ||
-                    (info.Protect & (PAGE_GUARD | PAGE_NOACCESS))
-                ) {
+                    (info.Protect & (PAGE_GUARD | PAGE_NOACCESS))) {
                     return false;
                 }
 
                 const DWORD protection = info.Protect & 0xFF;
 
-                if (
-                    protection != PAGE_READONLY &&
+                if (protection != PAGE_READONLY &&
                     protection != PAGE_READWRITE &&
                     protection != PAGE_WRITECOPY &&
                     protection != PAGE_EXECUTE_READ &&
                     protection != PAGE_EXECUTE_READWRITE &&
-                    protection != PAGE_EXECUTE_WRITECOPY
-                ) {
+                    protection != PAGE_EXECUTE_WRITECOPY) {
                     return false;
                 }
 
-                const auto position =
-                    reinterpret_cast<std::uintptr_t>(address);
+                const auto position = reinterpret_cast<std::uintptr_t>(address);
 
                 const auto regionStart =
                     reinterpret_cast<std::uintptr_t>(info.BaseAddress);
 
-                const auto regionEnd =
-                    regionStart + info.RegionSize;
+                const auto regionEnd = regionStart + info.RegionSize;
 
-                return
-                    position >= regionStart &&
-                    position <= regionEnd &&
-                    regionEnd - position >= sizeof(void*);
+                return position >= regionStart && position <= regionEnd &&
+                       regionEnd - position >= sizeof(void*);
             };
 
             unsigned int matches = 0;
             std::size_t matchedOffset = 0;
 
-            const auto objectAddress =
-                reinterpret_cast<std::uintptr_t>(pThis);
+            const auto objectAddress = reinterpret_cast<std::uintptr_t>(pThis);
 
             for (std::size_t slot = 0; slot < 16; ++slot) {
                 const std::size_t offset = slot * sizeof(void*);
                 const auto address = objectAddress + offset;
 
-                if (
-                    !isReadablePointer(
-                        reinterpret_cast<const void*>(address)
-                    )
-                ) {
+                if (!isReadablePointer(
+                        reinterpret_cast<const void*>(address))) {
                     continue;
                 }
 
                 void* const* candidateVtable = nullptr;
 
-                std::memcpy(
-                    &candidateVtable,
-                    reinterpret_cast<const void*>(address),
-                    sizeof(candidateVtable)
-                );
+                std::memcpy(&candidateVtable,
+                            reinterpret_cast<const void*>(address),
+                            sizeof(candidateVtable));
 
-                if (
-                    !candidateVtable ||
+                if (!candidateVtable ||
                     reinterpret_cast<std::uintptr_t>(candidateVtable) %
-                        alignof(void*) != 0 ||
-                    !isReadablePointer(candidateVtable)
-                ) {
+                            alignof(void*) !=
+                        0 ||
+                    !isReadablePointer(candidateVtable)) {
                     continue;
                 }
 
                 void* firstMethod = nullptr;
 
-                std::memcpy(
-                    &firstMethod,
-                    candidateVtable,
-                    sizeof(firstMethod)
-                );
+                std::memcpy(&firstMethod, candidateVtable, sizeof(firstMethod));
 
                 TOR_LOG(
                     L"TRAY_ORDER_LOCK_QI_ABI_SLOT "
                     L"slot=%llu offset=%llu firstMethod=%p",
                     static_cast<unsigned long long>(slot),
-                    static_cast<unsigned long long>(offset),
-                    firstMethod
-                );
+                    static_cast<unsigned long long>(offset), firstMethod);
 
-                if (
-                    firstMethod ==
-                    reinterpret_cast<void*>(
-                        NotificationAreaIcon_QueryInterface
-                    )
-                ) {
+                if (firstMethod == reinterpret_cast<void*>(
+                                       NotificationAreaIcon_QueryInterface)) {
                     matches++;
                     matchedOffset = offset;
                 }
             }
 
-            if (
-                matches == 1 &&
-                matchedOffset == 2 * sizeof(void*)
-            ) {
+            if (matches == 1 && matchedOffset == 2 * sizeof(void*)) {
                 queryObject =
-                    reinterpret_cast<void*>(
-                        objectAddress + matchedOffset
-                    );
+                    reinterpret_cast<void*>(objectAddress + matchedOffset);
 
                 safeToCall = true;
             }
@@ -8147,41 +5380,24 @@ NotificationAreaIcon2_Constructor_Hook(
                 L"TRAY_ORDER_LOCK_QI_ABI_SCAN "
                 L"implementation=%p matches=%u matchedOffset=%llu "
                 L"resolvedQuery=%p callAllowed=%d",
-                pThis,
-                matches,
-                static_cast<unsigned long long>(matchedOffset),
-                NotificationAreaIcon_QueryInterface,
-                safeToCall ? 1 : 0
-            );
+                pThis, matches, static_cast<unsigned long long>(matchedOffset),
+                NotificationAreaIcon_QueryInterface, safeToCall ? 1 : 0);
         }
         if (safeToCall) {
             queryResult =
-                static_cast<HRESULT>(
-                    NotificationAreaIcon_QueryInterface(
-                        queryObject,
-                        *g_notificationAreaIconInterfaceId,
-                        &queriedAbi
-                    )
-                );
+                static_cast<HRESULT>(NotificationAreaIcon_QueryInterface(
+                    queryObject, *g_notificationAreaIconInterfaceId,
+                    &queriedAbi));
         }
     }
 
-    const UIOrderSnapshot current =
-        CaptureUIOrderSnapshot();
+    const UIOrderSnapshot current = CaptureUIOrderSnapshot();
 
     const unsigned int identityOccurrences =
-        CountIdentity(
-            current,
-            windowsIdentity
-        );
+        CountIdentity(current, windowsIdentity);
 
     const std::wstring logicalKey =
-        windowsIdentity !=
-                0
-            ? BuildLogicalKey(
-                  windowsIdentity
-              )
-            : L"";
+        windowsIdentity != 0 ? BuildLogicalKey(windowsIdentity) : L"";
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTED "
@@ -8192,50 +5408,24 @@ NotificationAreaIcon2_Constructor_Hook(
         L"queryResult=0x%08X "
         L"uiOrderOccurrences=%u "
         L"logicalSupported=%d",
-        callNumber,
-        pThis,
-        queriedAbi,
-        static_cast<unsigned long long>(
-            windowsIdentity
-        ),
-        static_cast<unsigned int>(
-            queryResult
-        ),
-        identityOccurrences,
-        logicalKey.empty()
-            ? 0
-            : 1
-    );
+        callNumber, pThis, queriedAbi,
+        static_cast<unsigned long long>(windowsIdentity),
+        static_cast<unsigned int>(queryResult), identityOccurrences,
+        logicalKey.empty() ? 0 : 1);
 
-    if (
-        SUCCEEDED(
-            queryResult
-        ) &&
-        queriedAbi &&
-        windowsIdentity !=
-            0
-    ) {
+    if (SUCCEEDED(queryResult) && queriedAbi && windowsIdentity != 0) {
         LiveIdentityMapping mapping;
 
-        mapping.implementation =
-            pThis;
+        mapping.implementation = pThis;
 
-        mapping.abi =
-            queriedAbi;
+        mapping.abi = queriedAbi;
 
-        mapping.windowsIdentity =
-            windowsIdentity;
+        mapping.windowsIdentity = windowsIdentity;
 
-        StoreLiveMapping(
-            mapping
-        );
+        StoreLiveMapping(mapping);
 
         const unsigned long long mapped =
-            g_liveMappingCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            ) +
-            1;
+            g_liveMappingCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
         TOR_LOG(
             L"TRAY_ORDER_LOCK_LIVE_IDENTITY_MAP "
@@ -8245,132 +5435,68 @@ NotificationAreaIcon2_Constructor_Hook(
             L"windowsIdentity=%llu "
             L"uiOrderOccurrences=%u "
             L"logicalSupported=%d",
-            mapped,
-            pThis,
-            queriedAbi,
-            static_cast<unsigned long long>(
-                windowsIdentity
-            ),
-            identityOccurrences,
-            logicalKey.empty()
-                ? 0
-                : 1
-        );
+            mapped, pThis, queriedAbi,
+            static_cast<unsigned long long>(windowsIdentity),
+            identityOccurrences, logicalKey.empty() ? 0 : 1);
     }
 
-    if (
-        queriedAbi
-    ) {
-        reinterpret_cast<IUnknown*>(
-            queriedAbi
-        )->Release();
+    if (queriedAbi) {
+        reinterpret_cast<IUnknown*>(queriedAbi)->Release();
     }
 }
 
 OrderingBehavior GetOrderingBehavior() {
-    return
-        static_cast<OrderingBehavior>(
-            g_orderingBehavior.load(
-                std::memory_order_acquire
-            )
-        );
+    return static_cast<OrderingBehavior>(
+        g_orderingBehavior.load(std::memory_order_acquire));
 }
 
 void LoadSettings() {
     LoadFileLoggingSetting();
 
-    PCWSTR orderingSetting =
-        Wh_GetStringSetting(
-            L"orderingBehavior"
-        );
+    PCWSTR orderingSetting = Wh_GetStringSetting(L"orderingBehavior");
 
-    OrderingBehavior behavior =
-        OrderingBehavior::LockAll;
+    OrderingBehavior behavior = OrderingBehavior::LockAll;
 
-    if (
-        orderingSetting &&
-        _wcsicmp(
-            orderingSetting,
-            L"preserveManual"
-        ) ==
-            0
-    ) {
-        behavior =
-            OrderingBehavior::PreserveManual;
+    if (orderingSetting && _wcsicmp(orderingSetting, L"preserveManual") == 0) {
+        behavior = OrderingBehavior::PreserveManual;
     }
 
-    Wh_FreeStringSetting(
-        orderingSetting
-    );
+    Wh_FreeStringSetting(orderingSetting);
 
-    PCWSTR newIconSetting =
-        Wh_GetStringSetting(
-            L"newIconBehavior"
-        );
+    PCWSTR newIconSetting = Wh_GetStringSetting(L"newIconBehavior");
 
-    NewIconBehavior newIconBehavior =
-        NewIconBehavior::WindowsDefault;
+    NewIconBehavior newIconBehavior = NewIconBehavior::WindowsDefault;
 
-    if (
-        newIconSetting &&
-        _wcsicmp(
-            newIconSetting,
-            L"placeAtEnd"
-        ) ==
-            0
-    ) {
-        newIconBehavior =
-            NewIconBehavior::PlaceAtEnd;
+    if (newIconSetting && _wcsicmp(newIconSetting, L"placeAtEnd") == 0) {
+        newIconBehavior = NewIconBehavior::PlaceAtEnd;
     }
 
-    Wh_FreeStringSetting(
-        newIconSetting
-    );
+    Wh_FreeStringSetting(newIconSetting);
 
-    g_orderingBehavior.store(
-        static_cast<int>(
-            behavior
-        ),
-        std::memory_order_release
-    );
+    g_orderingBehavior.store(static_cast<int>(behavior),
+                             std::memory_order_release);
 
-    g_newIconBehavior.store(
-        static_cast<int>(
-            newIconBehavior
-        ),
-        std::memory_order_release
-    );
+    g_newIconBehavior.store(static_cast<int>(newIconBehavior),
+                            std::memory_order_release);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_SETTINGS "
         L"orderingBehavior=%s "
         L"newIconBehavior=%s",
-        behavior ==
-                OrderingBehavior::PreserveManual
-            ? L"preserveManual"
-            : L"lockAll",
-        newIconBehavior ==
-                NewIconBehavior::PlaceAtEnd
-            ? L"placeAtEnd"
-            : L"windowsDefault"
-    );
+        behavior == OrderingBehavior::PreserveManual ? L"preserveManual"
+                                                     : L"lockAll",
+        newIconBehavior == NewIconBehavior::PlaceAtEnd ? L"placeAtEnd"
+                                                       : L"windowsDefault");
 }
-int __cdecl
-TaskbarModel_MoveNotificationAreaIcon_Hook(
+int __cdecl TaskbarModel_MoveNotificationAreaIcon_Hook(
     void* pThis,
     void* notificationAreaIconAbi,
     int location,
-    unsigned int index
-) {
-    if (
-        g_internalMoveDepth !=
-        0
-    ) {
+    unsigned int index) {
+    if (g_internalMoveDepth != 0) {
         const unsigned long long forwarded =
-            g_internalForwardedMoveCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            ) +
+            g_internalForwardedMoveCount.fetch_add(1,
+                                                   std::memory_order_relaxed) +
             1;
 
         TOR_LOG(
@@ -8379,31 +5505,15 @@ TaskbarModel_MoveNotificationAreaIcon_Hook(
             L"iconAbi=%p "
             L"location=%d "
             L"index=%u",
-            forwarded,
-            notificationAreaIconAbi,
-            location,
-            index
-        );
+            forwarded, notificationAreaIconAbi, location, index);
 
-        return
-            TaskbarModel_MoveNotificationAreaIcon_Original(
-                pThis,
-                notificationAreaIconAbi,
-                location,
-                index
-            );
+        return TaskbarModel_MoveNotificationAreaIcon_Original(
+            pThis, notificationAreaIconAbi, location, index);
     }
 
-    if (
-        GetOrderingBehavior() ==
-        OrderingBehavior::LockAll
-    ) {
+    if (GetOrderingBehavior() == OrderingBehavior::LockAll) {
         const unsigned long long moveNumber =
-            g_blockedMoveCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            ) +
-            1;
+            g_blockedMoveCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
         TOR_LOG(
             L"TRAY_ORDER_LOCK_MOVE_BLOCKED "
@@ -8411,43 +5521,23 @@ TaskbarModel_MoveNotificationAreaIcon_Hook(
             L"iconAbi=%p "
             L"location=%d "
             L"index=%u",
-            moveNumber,
-            notificationAreaIconAbi,
-            location,
-            index
-        );
+            moveNumber, notificationAreaIconAbi, location, index);
 
-        return
-            static_cast<int>(
-                S_OK
-            );
+        return static_cast<int>(S_OK);
     }
 
     LiveIdentityMapping liveMapping;
 
     const bool liveMapped =
-        LookupLiveMapping(
-            notificationAreaIconAbi,
-            &liveMapping
-        );
+        LookupLiveMapping(notificationAreaIconAbi, &liveMapping);
 
-    const UIOrderSnapshot before =
-        CaptureUIOrderSnapshot();
+    const UIOrderSnapshot before = CaptureUIOrderSnapshot();
 
     const unsigned int liveIdentityOccurrencesBefore =
-        liveMapped
-            ? CountIdentity(
-                  before,
-                  liveMapping.windowsIdentity
-              )
-            : 0;
+        liveMapped ? CountIdentity(before, liveMapping.windowsIdentity) : 0;
 
     const unsigned long long moveNumber =
-        g_allowedMoveCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        ) +
-        1;
+        g_allowedMoveCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MOVE_ALLOWED "
@@ -8460,47 +5550,23 @@ TaskbarModel_MoveNotificationAreaIcon_Hook(
         L"index=%u "
         L"beforeValid=%d "
         L"beforeEntries=%llu",
-        moveNumber,
-        notificationAreaIconAbi,
-        liveMapped
-            ? 1
-            : 0,
-        static_cast<unsigned long long>(
-            liveMapped
-                ? liveMapping.windowsIdentity
-                : 0
-        ),
-        liveIdentityOccurrencesBefore,
-        location,
-        index,
-        before.valid
-            ? 1
-            : 0,
-        static_cast<unsigned long long>(
-            before.entries.size()
-        )
-    );
+        moveNumber, notificationAreaIconAbi, liveMapped ? 1 : 0,
+        static_cast<unsigned long long>(liveMapped ? liveMapping.windowsIdentity
+                                                   : 0),
+        liveIdentityOccurrencesBefore, location, index, before.valid ? 1 : 0,
+        static_cast<unsigned long long>(before.entries.size()));
 
     g_taskbarMoveDepth++;
 
-    const int result =
-        TaskbarModel_MoveNotificationAreaIcon_Original(
-            pThis,
-            notificationAreaIconAbi,
-            location,
-            index
-        );
+    const int result = TaskbarModel_MoveNotificationAreaIcon_Original(
+        pThis, notificationAreaIconAbi, location, index);
 
     g_taskbarMoveDepth--;
 
-    const UIOrderSnapshot after =
-        CaptureUIOrderSnapshot();
+    const UIOrderSnapshot after = CaptureUIOrderSnapshot();
 
     const bool orderChanged =
-        before.valid &&
-        after.valid &&
-        before.entries !=
-            after.entries;
+        before.valid && after.valid && before.entries != after.entries;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_MOVE_ALLOWED_COMPLETE "
@@ -8509,76 +5575,32 @@ TaskbarModel_MoveNotificationAreaIcon_Hook(
         L"afterValid=%d "
         L"afterEntries=%llu "
         L"orderChanged=%d",
-        moveNumber,
-        static_cast<unsigned int>(
-            result
-        ),
-        after.valid
-            ? 1
-            : 0,
-        static_cast<unsigned long long>(
-            after.entries.size()
-        ),
-        orderChanged
-            ? 1
-            : 0
-    );
+        moveNumber, static_cast<unsigned int>(result), after.valid ? 1 : 0,
+        static_cast<unsigned long long>(after.entries.size()),
+        orderChanged ? 1 : 0);
 
-    if (
-        !SUCCEEDED(
-            static_cast<HRESULT>(
-                result
-            )
-        ) ||
-        !orderChanged
-    ) {
+    if (!SUCCEEDED(static_cast<HRESULT>(result)) || !orderChanged) {
         return result;
     }
 
-    std::uint64_t movedIdentity =
-        0;
+    std::uint64_t movedIdentity = 0;
 
-    const wchar_t* identitySource =
-        L"unresolved";
+    const wchar_t* identitySource = L"unresolved";
 
-    if (
-        liveMapped &&
-        liveMapping.windowsIdentity !=
-            0 &&
-        CountIdentity(
-            after,
-            liveMapping.windowsIdentity
-        ) ==
-            1
-    ) {
-        movedIdentity =
-            liveMapping.windowsIdentity;
+    if (liveMapped && liveMapping.windowsIdentity != 0 &&
+        CountIdentity(after, liveMapping.windowsIdentity) == 1) {
+        movedIdentity = liveMapping.windowsIdentity;
 
-        identitySource =
-            L"live-map";
+        identitySource = L"live-map";
 
-        g_liveMappedMoveCount.fetch_add(
-            1,
-            std::memory_order_relaxed
-        );
+        g_liveMappedMoveCount.fetch_add(1, std::memory_order_relaxed);
     } else {
-        movedIdentity =
-            FindSingleMovedIdentity(
-                before,
-                after
-            );
+        movedIdentity = FindSingleMovedIdentity(before, after);
 
-        if (
-            movedIdentity !=
-            0
-        ) {
-            identitySource =
-                L"registry-diff";
+        if (movedIdentity != 0) {
+            identitySource = L"registry-diff";
 
-            g_registryFallbackMoveCount.fetch_add(
-                1,
-                std::memory_order_relaxed
-            );
+            g_registryFallbackMoveCount.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
@@ -8589,114 +5611,46 @@ TaskbarModel_MoveNotificationAreaIcon_Hook(
         L"source=%s "
         L"liveMapped=%d "
         L"liveWindowsIdentity=%llu",
-        moveNumber,
-        static_cast<unsigned long long>(
-            movedIdentity
-        ),
-        identitySource,
-        liveMapped
-            ? 1
-            : 0,
-        static_cast<unsigned long long>(
-            liveMapped
-                ? liveMapping.windowsIdentity
-                : 0
-        )
-    );
+        moveNumber, static_cast<unsigned long long>(movedIdentity),
+        identitySource, liveMapped ? 1 : 0,
+        static_cast<unsigned long long>(liveMapped ? liveMapping.windowsIdentity
+                                                   : 0));
 
-    LearnManualMove(
-        after,
-        movedIdentity,
-        identitySource,
-        location,
-        index
-    );
+    LearnManualMove(after, movedIdentity, identitySource, location, index);
 
     return result;
 }
 
-bool IsNotificationAreaIconConstructorSymbol(
-    const wchar_t* symbol
-) {
-    return
-        symbol &&
-        ContainsText(
-            symbol,
-            L"public: __cdecl "
-        ) &&
-        ContainsText(
-            symbol,
-            L"NotificationAreaIcon2::NotificationAreaIcon2("
-        ) &&
-        ContainsText(
-            symbol,
-            L"NotificationAreaIconIdentity &&"
-        ) &&
-        ContainsText(
-            symbol,
-            L"pair<unsigned __int64"
-        ) &&
-        ContainsText(
-            symbol,
-            L"HKEY__"
-        );
+bool IsNotificationAreaIconConstructorSymbol(const wchar_t* symbol) {
+    return symbol && ContainsText(symbol, L"public: __cdecl ") &&
+           ContainsText(symbol,
+                        L"NotificationAreaIcon2::NotificationAreaIcon2(") &&
+           ContainsText(symbol, L"NotificationAreaIconIdentity &&") &&
+           ContainsText(symbol, L"pair<unsigned __int64") &&
+           ContainsText(symbol, L"HKEY__");
 }
 
-bool IsNotificationAreaIconQueryInterfaceSymbol(
-    const wchar_t* symbol
-) {
-    return
-        ContainsText(
-            symbol,
-            L"root_implements<"
-        ) &&
-        ContainsText(
-            symbol,
-            L"NotificationAreaIcon2"
-        ) &&
-        ContainsText(
-            symbol,
-            L">::query_interface("
-        ) &&
-        ContainsText(
-            symbol,
-            L"winrt::guid const &"
-        ) &&
-        ContainsText(
-            symbol,
-            L"void * *"
-        ) &&
-        !ContainsText(
-            symbol,
-            L"query_interface_common"
-        ) &&
-        !ContainsText(
-            symbol,
-            L"query_interface_tearoff"
-        );
+bool IsNotificationAreaIconQueryInterfaceSymbol(const wchar_t* symbol) {
+    return ContainsText(symbol, L"root_implements<") &&
+           ContainsText(symbol, L"NotificationAreaIcon2") &&
+           ContainsText(symbol, L">::query_interface(") &&
+           ContainsText(symbol, L"winrt::guid const &") &&
+           ContainsText(symbol, L"void * *") &&
+           !ContainsText(symbol, L"query_interface_common") &&
+           !ContainsText(symbol, L"query_interface_tearoff");
 }
 
-bool IsNotificationAreaIconIidSymbol(
-    const wchar_t* symbol
-) {
+bool IsNotificationAreaIconIidSymbol(const wchar_t* symbol) {
     constexpr wchar_t expected[] =
         L"struct guid::guid const "
         L"winrt::impl::guid_v<struct "
         L"winrt::WindowsUdk::UI::Shell::"
         L"INotificationAreaIcon>";
 
-    return
-        symbol &&
-        std::wcscmp(
-            symbol,
-            expected
-        ) ==
-            0;
+    return symbol && std::wcscmp(symbol, expected) == 0;
 }
 
-bool IsNotificationAreaIconVectorIidSymbol(
-    const wchar_t* symbol
-) {
+bool IsNotificationAreaIconVectorIidSymbol(const wchar_t* symbol) {
     constexpr wchar_t expected[] =
         L"struct guid::guid const "
         L"winrt::impl::guid_v<struct "
@@ -8705,18 +5659,10 @@ bool IsNotificationAreaIconVectorIidSymbol(
         L"winrt::WindowsUdk::UI::Shell::"
         L"NotificationAreaIcon> >";
 
-    return
-        symbol &&
-        std::wcscmp(
-            symbol,
-            expected
-        ) ==
-            0;
+    return symbol && std::wcscmp(symbol, expected) == 0;
 }
 
-bool IsNotificationAreaIconManagerMoveIconSymbol(
-    const wchar_t* symbol
-) {
+bool IsNotificationAreaIconManagerMoveIconSymbol(const wchar_t* symbol) {
     constexpr wchar_t expected[] =
         L"public: void __cdecl "
         L"NotificationAreaIconManager2::MoveIcon("
@@ -8726,88 +5672,57 @@ bool IsNotificationAreaIconManagerMoveIconSymbol(
         L"NotificationAreaIconLocation,"
         L"unsigned int)";
 
-    return
-        symbol &&
-        std::wcscmp(
-            symbol,
-            expected
-        ) ==
-            0;
+    return symbol && std::wcscmp(symbol, expected) == 0;
 }
 
-bool ResolveLiveIdentitySymbols(
-    HMODULE taskbarModule
-) {
-    NotificationAreaIcon2_Constructor_Target =
-        nullptr;
+bool ResolveLiveIdentitySymbols(HMODULE taskbarModule) {
+    NotificationAreaIcon2_Constructor_Target = nullptr;
 
-    NotificationAreaIcon_QueryInterface =
-        nullptr;
+    NotificationAreaIcon_QueryInterface = nullptr;
 
     g_queryInterfaceUsesDefaultAbi = false;
 
-    NotificationAreaIconManager_MoveIcon =
-        nullptr;
+    NotificationAreaIconManager_MoveIcon = nullptr;
 
-    g_notificationAreaIconInterfaceId =
-        nullptr;
+    g_notificationAreaIconInterfaceId = nullptr;
 
-    g_notificationAreaIconVectorId =
-        nullptr;
+    g_notificationAreaIconVectorId = nullptr;
 
     g_taskbarModel5InterfaceId = nullptr;
 
     WH_FIND_SYMBOL_OPTIONS options{};
 
-    options.optionsSize =
-        sizeof(
-            options
-        );
+    options.optionsSize = sizeof(options);
 
-    options.symbolServer =
-        nullptr;
+    options.symbolServer = nullptr;
 
-    options.noUndecoratedSymbols =
-        FALSE;
+    options.noUndecoratedSymbols = FALSE;
 
     WH_FIND_SYMBOL symbol{};
 
-    HANDLE search =
-        Wh_FindFirstSymbol(
-            taskbarModule,
-            &options,
-            &symbol
-        );
+    HANDLE search = Wh_FindFirstSymbol(taskbarModule, &options, &symbol);
 
-    if (
-        !search
-    ) {
+    if (!search) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOL_ENUMERATION_FAILED "
             L"lastError=%lu",
-            GetLastError()
-        );
+            GetLastError());
 
         return false;
     }
 
-    unsigned int constructorMatches =
-        0;
+    unsigned int constructorMatches = 0;
 
-    unsigned int queryInterfaceMatches =
-        0;
+    unsigned int queryInterfaceMatches = 0;
 
     unsigned int defaultAbiQueryMatches = 0;
     NotificationAreaIcon_QueryInterface_t defaultAbiQuery = nullptr;
 
-    unsigned int iidMatches =
-        0;
+    unsigned int iidMatches = 0;
 
-    unsigned int vectorIidMatches =
-        0;
+    unsigned int vectorIidMatches = 0;
 
-    unsigned int managerMoveMatches =
-        0;
+    unsigned int managerMoveMatches = 0;
 
     unsigned int icon2SymbolNames = 0;
     unsigned int queryInterfaceSymbolNames = 0;
@@ -8836,153 +5751,91 @@ bool ResolveLiveIdentitySymbols(
                 TOR_LOG(
                     L"TRAY_ORDER_LOCK_QI_SYMBOL_CANDIDATE "
                     L"index=%u address=%p name=\"%s\"",
-                    qiCandidateCount,
-                    symbol.address,
-                    symbol.symbol
-                );
+                    qiCandidateCount, symbol.address, symbol.symbol);
             }
         }
 
-        if (
-            IsNotificationAreaIconConstructorSymbol(
-                symbol.symbol
-            )
-        ) {
+        if (IsNotificationAreaIconConstructorSymbol(symbol.symbol)) {
             constructorMatches++;
 
-            if (
-                !NotificationAreaIcon2_Constructor_Target
-            ) {
+            if (!NotificationAreaIcon2_Constructor_Target) {
                 NotificationAreaIcon2_Constructor_Target =
-                    reinterpret_cast<
-                        NotificationAreaIcon2_Constructor_t
-                    >(
-                        symbol.address
-                    );
+                    reinterpret_cast<NotificationAreaIcon2_Constructor_t>(
+                        symbol.address);
             }
         }
 
-        if (
-            IsNotificationAreaIconQueryInterfaceSymbol(
-                symbol.symbol
-            )
-        ) {
+        if (IsNotificationAreaIconQueryInterfaceSymbol(symbol.symbol)) {
             queryInterfaceMatches++;
 
-            if (
-                !NotificationAreaIcon_QueryInterface
-            ) {
+            if (!NotificationAreaIcon_QueryInterface) {
                 NotificationAreaIcon_QueryInterface =
-                    reinterpret_cast<
-                        NotificationAreaIcon_QueryInterface_t
-                    >(
-                        symbol.address
-                    );
+                    reinterpret_cast<NotificationAreaIcon_QueryInterface_t>(
+                        symbol.address);
             }
         }
 
-        if (
-            symbol.symbol &&
+        if (symbol.symbol &&
             std::wcscmp(
                 symbol.symbol,
-                LR"(public: virtual int __cdecl winrt::impl::produce_base<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon,void>::QueryInterface(struct winrt::guid const &,void * *))"
-            ) == 0
-        ) {
+                LR"(public: virtual int __cdecl winrt::impl::produce_base<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon,void>::QueryInterface(struct winrt::guid const &,void * *))") ==
+                0) {
             defaultAbiQueryMatches++;
 
             if (!defaultAbiQuery) {
                 defaultAbiQuery =
                     reinterpret_cast<NotificationAreaIcon_QueryInterface_t>(
-                        symbol.address
-                    );
+                        symbol.address);
             }
         }
 
-        if (
-            IsNotificationAreaIconIidSymbol(
-                symbol.symbol
-            )
-        ) {
+        if (IsNotificationAreaIconIidSymbol(symbol.symbol)) {
             iidMatches++;
 
-            if (
-                !g_notificationAreaIconInterfaceId
-            ) {
+            if (!g_notificationAreaIconInterfaceId) {
                 g_notificationAreaIconInterfaceId =
-                    reinterpret_cast<
-                        const GUID*
-                    >(
-                        symbol.address
-                    );
+                    reinterpret_cast<const GUID*>(symbol.address);
             }
         }
 
-        if (
-            IsNotificationAreaIconVectorIidSymbol(
-                symbol.symbol
-            )
-        ) {
+        if (IsNotificationAreaIconVectorIidSymbol(symbol.symbol)) {
             vectorIidMatches++;
 
-            if (
-                !g_notificationAreaIconVectorId
-            ) {
+            if (!g_notificationAreaIconVectorId) {
                 g_notificationAreaIconVectorId =
-                    reinterpret_cast<
-                        const GUID*
-                    >(
-                        symbol.address
-                    );
+                    reinterpret_cast<const GUID*>(symbol.address);
             }
         }
 
-        if (symbol.symbol && std::wcscmp(symbol.symbol,
-                LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>)") == 0) {
-            g_taskbarModel5InterfaceId = reinterpret_cast<const GUID*>(symbol.address);
+        if (symbol.symbol &&
+            std::wcscmp(
+                symbol.symbol,
+                LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>)") ==
+                0) {
+            g_taskbarModel5InterfaceId =
+                reinterpret_cast<const GUID*>(symbol.address);
         }
 
-        if (
-            IsNotificationAreaIconManagerMoveIconSymbol(
-                symbol.symbol
-            )
-        ) {
+        if (IsNotificationAreaIconManagerMoveIconSymbol(symbol.symbol)) {
             managerMoveMatches++;
 
-            if (
-                !NotificationAreaIconManager_MoveIcon
-            ) {
+            if (!NotificationAreaIconManager_MoveIcon) {
                 NotificationAreaIconManager_MoveIcon =
-                    reinterpret_cast<
-                        NotificationAreaIconManager_MoveIcon_t
-                    >(
-                        symbol.address
-                    );
+                    reinterpret_cast<NotificationAreaIconManager_MoveIcon_t>(
+                        symbol.address);
             }
         }
-    } while (
-        Wh_FindNextSymbol(
-            search,
-            &symbol
-        )
-    );
+    } while (Wh_FindNextSymbol(search, &symbol));
 
-    Wh_FindCloseSymbol(
-        search
-    );
+    Wh_FindCloseSymbol(search);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_SYMBOL_SCAN "
         L"icon2Names=%u queryInterfaceNames=%u "
         L"qiCandidates=%u",
-        icon2SymbolNames,
-        queryInterfaceSymbolNames,
-        qiCandidateCount
-    );
+        icon2SymbolNames, queryInterfaceSymbolNames, qiCandidateCount);
 
-    if (
-        !NotificationAreaIcon_QueryInterface &&
-        defaultAbiQueryMatches == 1
-    ) {
+    if (!NotificationAreaIcon_QueryInterface && defaultAbiQueryMatches == 1) {
         NotificationAreaIcon_QueryInterface = defaultAbiQuery;
         g_queryInterfaceUsesDefaultAbi = true;
     }
@@ -8990,14 +5843,11 @@ bool ResolveLiveIdentitySymbols(
     TOR_LOG(
         L"TRAY_ORDER_LOCK_QI_SOURCE "
         L"rootMatches=%u defaultAbiMatches=%u selected=%s",
-        queryInterfaceMatches,
-        defaultAbiQueryMatches,
+        queryInterfaceMatches, defaultAbiQueryMatches,
         g_queryInterfaceUsesDefaultAbi
             ? L"default-interface-abi"
-            : (NotificationAreaIcon_QueryInterface
-                ? L"root-implements"
-                : L"unavailable")
-    );
+            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
+                                                   : L"unavailable"));
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS "
@@ -9012,69 +5862,36 @@ bool ResolveLiveIdentitySymbols(
         L"vectorInterfaceId=%p "
         L"scheduledRetryInterfaceId=%p "
         L"managerMove=%p",
-        constructorMatches,
-        queryInterfaceMatches,
-        iidMatches,
-        vectorIidMatches,
-        managerMoveMatches,
-        NotificationAreaIcon2_Constructor_Target,
-        NotificationAreaIcon_QueryInterface,
-        g_notificationAreaIconInterfaceId,
-        g_notificationAreaIconVectorId,
-        g_taskbarModel5InterfaceId,
-        NotificationAreaIconManager_MoveIcon
-    );
+        constructorMatches, queryInterfaceMatches, iidMatches, vectorIidMatches,
+        managerMoveMatches, NotificationAreaIcon2_Constructor_Target,
+        NotificationAreaIcon_QueryInterface, g_notificationAreaIconInterfaceId,
+        g_notificationAreaIconVectorId, g_taskbarModel5InterfaceId,
+        NotificationAreaIconManager_MoveIcon);
 
-    if (
-        constructorMatches !=
-            1 ||
-        managerMoveMatches !=
-            1 ||
+    if (constructorMatches != 1 || managerMoveMatches != 1 ||
         !NotificationAreaIcon2_Constructor_Target ||
         !NotificationAreaIcon_QueryInterface ||
         !NotificationAreaIconManager_MoveIcon ||
-        !g_notificationAreaIconInterfaceId ||
-        !g_notificationAreaIconVectorId
-    ) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE"
-        );
+        !g_notificationAreaIconInterfaceId || !g_notificationAreaIconVectorId) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
 
         return false;
     }
 
     return true;
 }
-void LogTaskbarModuleInformation(
-    HMODULE module
-) {
-    wchar_t modulePath[
-        32768
-    ]{};
+void LogTaskbarModuleInformation(HMODULE module) {
+    wchar_t modulePath[32768]{};
 
     const DWORD length =
-        GetModuleFileNameW(
-            module,
-            modulePath,
-            ARRAYSIZE(
-                modulePath
-            )
-        );
+        GetModuleFileNameW(module, modulePath, ARRAYSIZE(modulePath));
 
-    if (
-        length ==
-            0 ||
-        length >=
-            ARRAYSIZE(
-                modulePath
-            )
-    ) {
+    if (length == 0 || length >= ARRAYSIZE(modulePath)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
             L"address=%p "
             L"path=\"<unavailable>\"",
-            module
-        );
+            module);
 
         return;
     }
@@ -9083,193 +5900,112 @@ void LogTaskbarModuleInformation(
         L"TRAY_ORDER_LOCK_TASKBAR_MODULE "
         L"address=%p "
         L"path=\"%s\"",
-        module,
-        modulePath
-    );
+        module, modulePath);
 }
 
-bool HookTaskbarSymbols(
-    HMODULE taskbarModule
-) {
-    if (
-        !ResolveLiveIdentitySymbols(
-            taskbarModule
-        )
-    ) {
+bool HookTaskbarSymbols(HMODULE taskbarModule) {
+    if (!ResolveLiveIdentitySymbols(taskbarModule)) {
         return false;
     }
 
-    if (
-        !WindhawkUtils::SetFunctionHook(
+    if (!WindhawkUtils::SetFunctionHook(
             NotificationAreaIcon2_Constructor_Target,
             NotificationAreaIcon2_Constructor_Hook,
-            &NotificationAreaIcon2_Constructor_Original
-        )
-    ) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTOR_HOOK_FAILED"
-        );
+            &NotificationAreaIcon2_Constructor_Original)) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTOR_HOOK_FAILED");
 
         return false;
     }
 
-    WindhawkUtils::SYMBOL_HOOK
-        symbolHooks[] = {
-            {
-                {
-                    LR"(private: void __cdecl NotificationAreaIconManager2::AddIconToVisibleCollection(struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2 *))"
-                },
-                &NotificationAreaIconManager_AddVisible_Original,
-                NotificationAreaIconManager_AddVisible_Hook,
-            },
-            {
-                {
-                    LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::TaskbarModel,struct winrt::WindowsUdk::UI::Shell::ITaskbarModel6>::get_NotificationAreaOverflowIcons(void * *))"
-                },
-                &TaskbarModel_GetOverflowIcons_Original,
-                TaskbarModel_GetOverflowIcons_Hook,
-            },
-            {
-                {
-                    LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::TaskbarModel,struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>::MoveNotificationAreaIcon(void *,int,unsigned int))"
-                },
-                &TaskbarModel_MoveNotificationAreaIcon_Original,
-                TaskbarModel_MoveNotificationAreaIcon_Hook,
-            },
-        };
+    WindhawkUtils::SYMBOL_HOOK symbolHooks[] = {
+        {
+            {LR"(private: void __cdecl NotificationAreaIconManager2::AddIconToVisibleCollection(struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2 *))"},
+            &NotificationAreaIconManager_AddVisible_Original,
+            NotificationAreaIconManager_AddVisible_Hook,
+        },
+        {
+            {LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::TaskbarModel,struct winrt::WindowsUdk::UI::Shell::ITaskbarModel6>::get_NotificationAreaOverflowIcons(void * *))"},
+            &TaskbarModel_GetOverflowIcons_Original,
+            TaskbarModel_GetOverflowIcons_Hook,
+        },
+        {
+            {LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::TaskbarModel,struct winrt::WindowsUdk::UI::Shell::ITaskbarModel5>::MoveNotificationAreaIcon(void *,int,unsigned int))"},
+            &TaskbarModel_MoveNotificationAreaIcon_Original,
+            TaskbarModel_MoveNotificationAreaIcon_Hook,
+        },
+    };
 
-    if (
-        !WindhawkUtils::HookSymbols(
-            taskbarModule,
-            symbolHooks,
-            ARRAYSIZE(
-                symbolHooks
-            )
-        )
-    ) {
-        TOR_LOG(
-            L"TRAY_ORDER_LOCK_TASKBAR_HOOK_REGISTRATION_FAILED"
-        );
+    if (!WindhawkUtils::HookSymbols(taskbarModule, symbolHooks,
+                                    ARRAYSIZE(symbolHooks))) {
+        TOR_LOG(L"TRAY_ORDER_LOCK_TASKBAR_HOOK_REGISTRATION_FAILED");
 
         return false;
     }
 
-    LogTaskbarModuleInformation(
-        taskbarModule
-    );
+    LogTaskbarModuleInformation(taskbarModule);
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_HOOK_REGISTERED "
         L"constructor=%p "
         L"automaticRestore=1",
-        NotificationAreaIcon2_Constructor_Target
-    );
+        NotificationAreaIcon2_Constructor_Target);
 
     return true;
 }
-BOOL CALLBACK
-EnumCurrentProcessTaskbarWindowProc(
-    HWND hWnd,
-    LPARAM lParam
-) {
-    DWORD processId =
-        0;
+BOOL CALLBACK EnumCurrentProcessTaskbarWindowProc(HWND hWnd, LPARAM lParam) {
+    DWORD processId = 0;
 
-    if (
-        !GetWindowThreadProcessId(
-            hWnd,
-            &processId
-        ) ||
-        processId !=
-            GetCurrentProcessId()
-    ) {
+    if (!GetWindowThreadProcessId(hWnd, &processId) ||
+        processId != GetCurrentProcessId()) {
         return TRUE;
     }
 
-    wchar_t className[
-        64
-    ]{};
+    wchar_t className[64]{};
 
-    if (
-        GetClassNameW(
-            hWnd,
-            className,
-            ARRAYSIZE(
-                className
-            )
-        ) ==
-        0
-    ) {
+    if (GetClassNameW(hWnd, className, ARRAYSIZE(className)) == 0) {
         return TRUE;
     }
 
-    if (
-        _wcsicmp(
-            className,
-            L"Shell_TrayWnd"
-        ) !=
-        0
-    ) {
+    if (_wcsicmp(className, L"Shell_TrayWnd") != 0) {
         return TRUE;
     }
 
-    *reinterpret_cast<HWND*>(
-        lParam
-    ) =
-        hWnd;
+    *reinterpret_cast<HWND*>(lParam) = hWnd;
 
     return FALSE;
 }
 
 HWND FindCurrentProcessTaskbarWindow() {
-    HWND result =
-        nullptr;
+    HWND result = nullptr;
 
-    EnumWindows(
-        EnumCurrentProcessTaskbarWindowProc,
-        reinterpret_cast<LPARAM>(
-            &result
-        )
-    );
+    EnumWindows(EnumCurrentProcessTaskbarWindowProc,
+                reinterpret_cast<LPARAM>(&result));
 
     return result;
 }
 
 std::size_t GetLiveMappingSize() {
-    std::lock_guard<std::mutex> lock(
-        g_liveMappingMutex
-    );
+    std::lock_guard<std::mutex> lock(g_liveMappingMutex);
 
-    return
-        g_liveMappings.size();
+    return g_liveMappings.size();
 }
 
 void LogReady() {
-    std::size_t canonicalEntries =
-        0;
+    std::size_t canonicalEntries = 0;
 
-    bool loadedFromStorage =
-        false;
+    bool loadedFromStorage = false;
 
     {
-        std::lock_guard<std::mutex> lock(
-            g_canonicalMutex
-        );
+        std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
-        canonicalEntries =
-            g_canonicalOrder.size();
+        canonicalEntries = g_canonicalOrder.size();
 
-        loadedFromStorage =
-            g_canonicalLoadedFromStorage;
+        loadedFromStorage = g_canonicalLoadedFromStorage;
     }
 
-    const std::size_t liveMappings =
-        GetLiveMappingSize();
+    const std::size_t liveMappings = GetLiveMappingSize();
 
-    if (
-        GetOrderingBehavior() ==
-        OrderingBehavior::PreserveManual
-    ) {
+    if (GetOrderingBehavior() == OrderingBehavior::PreserveManual) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_READY "
             L"processId=%lu "
@@ -9279,21 +6015,10 @@ void LogReady() {
             L"canonicalLoadedFromStorage=%d "
             L"liveMappings=%llu",
             GetCurrentProcessId(),
-            g_taskbarHooksInitialized.load(
-                std::memory_order_acquire
-            )
-                ? 1
-                : 0,
-            static_cast<unsigned long long>(
-                canonicalEntries
-            ),
-            loadedFromStorage
-                ? 1
-                : 0,
-            static_cast<unsigned long long>(
-                liveMappings
-            )
-        );
+            g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0,
+            static_cast<unsigned long long>(canonicalEntries),
+            loadedFromStorage ? 1 : 0,
+            static_cast<unsigned long long>(liveMappings));
     } else {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_READY "
@@ -9304,195 +6029,106 @@ void LogReady() {
             L"canonicalLoadedFromStorage=%d "
             L"liveMappings=%llu",
             GetCurrentProcessId(),
-            g_taskbarHooksInitialized.load(
-                std::memory_order_acquire
-            )
-                ? 1
-                : 0,
-            static_cast<unsigned long long>(
-                canonicalEntries
-            ),
-            loadedFromStorage
-                ? 1
-                : 0,
-            static_cast<unsigned long long>(
-                liveMappings
-            )
-        );
+            g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0,
+            static_cast<unsigned long long>(canonicalEntries),
+            loadedFromStorage ? 1 : 0,
+            static_cast<unsigned long long>(liveMappings));
     }
 }
 
-bool TryInitializeTaskbarHooks(
-    bool applyImmediately
-) {
-    if (
-        g_taskbarHooksInitialized.load(
-            std::memory_order_acquire
-        )
-    ) {
+bool TryInitializeTaskbarHooks(bool applyImmediately) {
+    if (g_taskbarHooksInitialized.load(std::memory_order_acquire)) {
         return true;
     }
 
-    bool expected =
-        false;
+    bool expected = false;
 
-    if (
-        !g_taskbarHooksInitializing
-             .compare_exchange_strong(
-                 expected,
-                 true,
-                 std::memory_order_acq_rel
-             )
-    ) {
+    if (!g_taskbarHooksInitializing.compare_exchange_strong(
+            expected, true, std::memory_order_acq_rel)) {
         return false;
     }
 
-    HMODULE taskbarModule =
-        GetModuleHandleW(
-            L"taskbar.dll"
-        );
+    HMODULE taskbarModule = GetModuleHandleW(L"taskbar.dll");
 
-    if (
-        !taskbarModule
-    ) {
+    if (!taskbarModule) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_TASKBAR_DLL_NOT_READY "
             L"processId=%lu",
-            GetCurrentProcessId()
-        );
+            GetCurrentProcessId());
 
-        g_taskbarHooksInitializing.store(
-            false,
-            std::memory_order_release
-        );
+        g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
         return false;
     }
 
-    if (
-        !HookTaskbarSymbols(
-            taskbarModule
-        )
-    ) {
-        g_taskbarHooksInitializing.store(
-            false,
-            std::memory_order_release
-        );
+    if (!HookTaskbarSymbols(taskbarModule)) {
+        g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
         return false;
     }
 
-    if (
-        applyImmediately
-    ) {
-        if (
-            !Wh_ApplyHookOperations()
-        ) {
+    if (applyImmediately) {
+        if (!Wh_ApplyHookOperations()) {
             TOR_LOG(
                 L"TRAY_ORDER_LOCK_TASKBAR_HOOK_APPLY_FAILED "
                 L"processId=%lu",
-                GetCurrentProcessId()
-            );
+                GetCurrentProcessId());
 
-            g_taskbarHooksInitializing.store(
-                false,
-                std::memory_order_release
-            );
+            g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
             return false;
         }
     }
 
-    g_taskbarHooksInitialized.store(
-        true,
-        std::memory_order_release
-    );
+    g_taskbarHooksInitialized.store(true, std::memory_order_release);
 
-    g_taskbarHooksInitializing.store(
-        false,
-        std::memory_order_release
-    );
+    g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
-    if (
-        applyImmediately
-    ) {
+    if (applyImmediately) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_TASKBAR_HOOKS_READY "
             L"processId=%lu "
             L"applyImmediately=1 "
             L"liveIdentityMapping=1",
-            GetCurrentProcessId()
-        );
+            GetCurrentProcessId());
     } else {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_TASKBAR_HOOKS_REGISTERED "
             L"processId=%lu "
             L"applyImmediately=0 "
             L"liveIdentityMapping=1",
-            GetCurrentProcessId()
-        );
+            GetCurrentProcessId());
     }
 
     return true;
 }
 
-HWND WINAPI CreateWindowExW_Hook(
-    DWORD dwExStyle,
-    LPCWSTR lpClassName,
-    LPCWSTR lpWindowName,
-    DWORD dwStyle,
-    int X,
-    int Y,
-    int nWidth,
-    int nHeight,
-    HWND hWndParent,
-    HMENU hMenu,
-    HINSTANCE hInstance,
-    LPVOID lpParam
-) {
-    HWND hWnd =
-        CreateWindowExW_Original(
-            dwExStyle,
-            lpClassName,
-            lpWindowName,
-            dwStyle,
-            X,
-            Y,
-            nWidth,
-            nHeight,
-            hWndParent,
-            hMenu,
-            hInstance,
-            lpParam
-        );
+HWND WINAPI CreateWindowExW_Hook(DWORD dwExStyle,
+                                 LPCWSTR lpClassName,
+                                 LPCWSTR lpWindowName,
+                                 DWORD dwStyle,
+                                 int X,
+                                 int Y,
+                                 int nWidth,
+                                 int nHeight,
+                                 HWND hWndParent,
+                                 HMENU hMenu,
+                                 HINSTANCE hInstance,
+                                 LPVOID lpParam) {
+    HWND hWnd = CreateWindowExW_Original(dwExStyle, lpClassName, lpWindowName,
+                                         dwStyle, X, Y, nWidth, nHeight,
+                                         hWndParent, hMenu, hInstance, lpParam);
 
-    if (
-        !hWnd ||
-        !lpClassName ||
-        IS_INTRESOURCE(
-            lpClassName
-        ) ||
-        _wcsicmp(
-            lpClassName,
-            L"Shell_TrayWnd"
-        ) !=
-            0
-    ) {
+    if (!hWnd || !lpClassName || IS_INTRESOURCE(lpClassName) ||
+        _wcsicmp(lpClassName, L"Shell_TrayWnd") != 0) {
         return hWnd;
     }
 
-    DWORD processId =
-        0;
+    DWORD processId = 0;
 
-    GetWindowThreadProcessId(
-        hWnd,
-        &processId
-    );
+    GetWindowThreadProcessId(hWnd, &processId);
 
-    if (
-        processId !=
-        GetCurrentProcessId()
-    ) {
+    if (processId != GetCurrentProcessId()) {
         return hWnd;
     }
 
@@ -9500,20 +6136,10 @@ HWND WINAPI CreateWindowExW_Hook(
         L"TRAY_ORDER_LOCK_SHELL_WINDOW_CREATED "
         L"processId=%lu "
         L"hWnd=%p",
-        processId,
-        hWnd
-    );
+        processId, hWnd);
 
-    if (
-        !g_taskbarHooksInitialized.load(
-            std::memory_order_acquire
-        )
-    ) {
-        if (
-            TryInitializeTaskbarHooks(
-                true
-            )
-        ) {
+    if (!g_taskbarHooksInitialized.load(std::memory_order_acquire)) {
+        if (TryInitializeTaskbarHooks(true)) {
             LogReady();
         }
     }
@@ -9530,118 +6156,52 @@ BOOL Wh_ModInit() {
     TOR_LOG(
         L"Tray Order Lock 0.2.0 initializing "
         L"processId=%lu",
-        GetCurrentProcessId()
-    );
+        GetCurrentProcessId());
 
-    g_taskbarHooksInitializing.store(
-        false,
-        std::memory_order_release
-    );
+    g_taskbarHooksInitializing.store(false, std::memory_order_release);
 
-    g_taskbarHooksInitialized.store(
-        false,
-        std::memory_order_release
-    );
+    g_taskbarHooksInitialized.store(false, std::memory_order_release);
 
-    g_blockedMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_blockedMoveCount.store(0, std::memory_order_release);
 
-    g_allowedMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_allowedMoveCount.store(0, std::memory_order_release);
 
-    g_learnedMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_learnedMoveCount.store(0, std::memory_order_release);
 
-    g_skippedLearningCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_skippedLearningCount.store(0, std::memory_order_release);
 
-    g_liveConstructorCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_liveConstructorCount.store(0, std::memory_order_release);
 
-    g_liveMappingCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_liveMappingCount.store(0, std::memory_order_release);
 
-    g_liveMappedMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_liveMappedMoveCount.store(0, std::memory_order_release);
 
-    g_registryFallbackMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_registryFallbackMoveCount.store(0, std::memory_order_release);
 
-    g_visibleAddCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_visibleAddCount.store(0, std::memory_order_release);
 
-    g_overflowGetterCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_overflowGetterCount.store(0, std::memory_order_release);
 
-    g_restoreObservationCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreObservationCount.store(0, std::memory_order_release);
 
-    g_restoreKnownCandidateCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreKnownCandidateCount.store(0, std::memory_order_release);
 
-    g_restoreNewIconCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreNewIconCount.store(0, std::memory_order_release);
 
-    g_restoreSkipCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreSkipCount.store(0, std::memory_order_release);
 
-    g_restoreMoveAttemptCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreMoveAttemptCount.store(0, std::memory_order_release);
 
-    g_restoreMoveObservedCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreMoveObservedCount.store(0, std::memory_order_release);
 
-    g_restoreMoveVerifiedCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreMoveVerifiedCount.store(0, std::memory_order_release);
 
-    g_internalForwardedMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_internalForwardedMoveCount.store(0, std::memory_order_release);
 
-    g_restoreSuppressedTaskbarMoveCount.store(
-        0,
-        std::memory_order_release
-    );
+    g_restoreSuppressedTaskbarMoveCount.store(0, std::memory_order_release);
 
     {
-        std::lock_guard<std::mutex> lock(
-            g_liveMappingMutex
-        );
+        std::lock_guard<std::mutex> lock(g_liveMappingMutex);
 
         g_liveMappings.clear();
     }
@@ -9656,41 +6216,26 @@ BOOL Wh_ModInit() {
 
     InitializeCanonicalState();
 
-    if (
-        !WindhawkUtils::SetFunctionHook(
-            CreateWindowExW,
-            CreateWindowExW_Hook,
-            &CreateWindowExW_Original
-        )
-    ) {
+    if (!WindhawkUtils::SetFunctionHook(CreateWindowExW, CreateWindowExW_Hook,
+                                        &CreateWindowExW_Original)) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_CREATEWINDOW_HOOK_FAILED "
             L"processId=%lu",
-            GetCurrentProcessId()
-        );
+            GetCurrentProcessId());
 
         return FALSE;
     }
 
-    HWND existingTaskbarWindow =
-        FindCurrentProcessTaskbarWindow();
+    HWND existingTaskbarWindow = FindCurrentProcessTaskbarWindow();
 
-    if (
-        existingTaskbarWindow
-    ) {
+    if (existingTaskbarWindow) {
         TOR_LOG(
             L"TRAY_ORDER_LOCK_EXISTING_PRIMARY_SHELL "
             L"processId=%lu "
             L"hWnd=%p",
-            GetCurrentProcessId(),
-            existingTaskbarWindow
-        );
+            GetCurrentProcessId(), existingTaskbarWindow);
 
-        if (
-            !TryInitializeTaskbarHooks(
-                false
-            )
-        ) {
+        if (!TryInitializeTaskbarHooks(false)) {
             return FALSE;
         }
     } else {
@@ -9698,8 +6243,7 @@ BOOL Wh_ModInit() {
             L"TRAY_ORDER_LOCK_TASKBAR_HOOKS_DEFERRED "
             L"processId=%lu "
             L"reason=\"Shell_TrayWnd-not-created-yet\"",
-            GetCurrentProcessId()
-        );
+            GetCurrentProcessId());
     }
 
     TOR_LOG(
@@ -9707,39 +6251,21 @@ BOOL Wh_ModInit() {
         L"processId=%lu "
         L"taskbarHooksInitialized=%d",
         GetCurrentProcessId(),
-        g_taskbarHooksInitialized.load(
-            std::memory_order_acquire
-        )
-            ? 1
-            : 0
-    );
+        g_taskbarHooksInitialized.load(std::memory_order_acquire) ? 1 : 0);
 
     return TRUE;
 }
 
 void Wh_ModAfterInit() {
-    if (
-        !g_taskbarHooksInitialized.load(
-            std::memory_order_acquire
-        )
-    ) {
-        HWND taskbarWindow =
-            FindCurrentProcessTaskbarWindow();
+    if (!g_taskbarHooksInitialized.load(std::memory_order_acquire)) {
+        HWND taskbarWindow = FindCurrentProcessTaskbarWindow();
 
-        if (
-            taskbarWindow
-        ) {
-            TryInitializeTaskbarHooks(
-                true
-            );
+        if (taskbarWindow) {
+            TryInitializeTaskbarHooks(true);
         }
     }
 
-    if (
-        g_taskbarHooksInitialized.load(
-            std::memory_order_acquire
-        )
-    ) {
+    if (g_taskbarHooksInitialized.load(std::memory_order_acquire)) {
         LogReady();
     }
 }
@@ -9756,20 +6282,15 @@ void Wh_ModUninit() {
     StopDeferredLiveRetry();
     ReleaseCachedTaskbarModel6();
 
-    std::size_t canonicalEntries =
-        0;
+    std::size_t canonicalEntries = 0;
 
     {
-        std::lock_guard<std::mutex> lock(
-            g_canonicalMutex
-        );
+        std::lock_guard<std::mutex> lock(g_canonicalMutex);
 
-        canonicalEntries =
-            g_canonicalOrder.size();
+        canonicalEntries = g_canonicalOrder.size();
     }
 
-    const std::size_t liveMappings =
-        GetLiveMappingSize();
+    const std::size_t liveMappings = GetLiveMappingSize();
 
     TOR_LOG(
         L"Tray Order Lock stopped; "
@@ -9791,57 +6312,22 @@ void Wh_ModUninit() {
         L"canonicalEntries=%llu "
         L"taskbarHooksInitialized=%d",
         GetCurrentProcessId(),
-        g_blockedMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_allowedMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_learnedMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_skippedLearningCount.load(
-            std::memory_order_relaxed
-        ),
-        g_liveConstructorCount.load(
-            std::memory_order_relaxed
-        ),
-        g_liveMappingCount.load(
-            std::memory_order_relaxed
-        ),
-        static_cast<unsigned long long>(
-            liveMappings
-        ),
-        g_liveMappedMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_registryFallbackMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_restoreMoveAttemptCount.load(
-            std::memory_order_relaxed
-        ),
-        g_restoreMoveObservedCount.load(
-            std::memory_order_relaxed
-        ),
-        g_restoreMoveVerifiedCount.load(
-            std::memory_order_relaxed
-        ),
-        g_internalForwardedMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        g_restoreSuppressedTaskbarMoveCount.load(
-            std::memory_order_relaxed
-        ),
-        static_cast<unsigned long long>(
-            canonicalEntries
-        ),
-        g_taskbarHooksInitialized.load(
-            std::memory_order_relaxed
-        )
-            ? 1
-            : 0
-    );
+        g_blockedMoveCount.load(std::memory_order_relaxed),
+        g_allowedMoveCount.load(std::memory_order_relaxed),
+        g_learnedMoveCount.load(std::memory_order_relaxed),
+        g_skippedLearningCount.load(std::memory_order_relaxed),
+        g_liveConstructorCount.load(std::memory_order_relaxed),
+        g_liveMappingCount.load(std::memory_order_relaxed),
+        static_cast<unsigned long long>(liveMappings),
+        g_liveMappedMoveCount.load(std::memory_order_relaxed),
+        g_registryFallbackMoveCount.load(std::memory_order_relaxed),
+        g_restoreMoveAttemptCount.load(std::memory_order_relaxed),
+        g_restoreMoveObservedCount.load(std::memory_order_relaxed),
+        g_restoreMoveVerifiedCount.load(std::memory_order_relaxed),
+        g_internalForwardedMoveCount.load(std::memory_order_relaxed),
+        g_restoreSuppressedTaskbarMoveCount.load(std::memory_order_relaxed),
+        static_cast<unsigned long long>(canonicalEntries),
+        g_taskbarHooksInitialized.load(std::memory_order_relaxed) ? 1 : 0);
 
     ClosePersistentDevelopmentLog();
 }
