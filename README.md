@@ -5,7 +5,7 @@ still allowing user-controlled reordering.
 
 ## Status
 
-Tray Order Lock 0.4.0 is the current standalone release.
+Tray Order Lock 0.4.1 is the current standalone release.
 
 Long-term real-world use of 0.2.0 exposed order drift in
 **Preserve order, allow manual changes** mode. The causes were identity changes
@@ -71,7 +71,7 @@ icon when a safe relation can be determined.
 - 64-bit Explorer
 - Windhawk
 
-Runtime validation for version 0.4.0 was performed on Windows 11 26H2, build
+Runtime validation for version 0.4.1 was performed on Windows 11 26H2, build
 26300.10253.
 
 The mod relies on internal Windows taskbar symbols and interfaces, which can
