@@ -2753,14 +2753,14 @@ unsigned int MergeLoadedLiveKeysLocked(
 void InitializeCanonicalState() {
     const UIOrderSnapshot snapshot = CaptureUIOrderSnapshot();
 
+    // The learned order is still loaded without UIOrderList; otherwise the
+    // first icon added in this session would replace the stored order.
     if (!snapshot.valid) {
         TOR_LOG(
-            L"TRAY_ORDER_LOCK_CANONICAL_INIT_SKIPPED "
+            L"TRAY_ORDER_LOCK_UI_ORDER_UNAVAILABLE "
             L"reason=\"invalid-ui-order\" "
             L"status=%ld",
             snapshot.status);
-
-        return;
     }
 
     const std::vector<LogicalSnapshotEntry> logicalSnapshot =

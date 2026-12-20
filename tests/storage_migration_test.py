@@ -1,5 +1,6 @@
 """Migrate pre-0.4.0 storage into per-user values that portable Windhawk can hold,
-and keep the stored order within the portable value limit.
+keep the stored order within the portable value limit, and load it when Windows
+has no UIOrderList yet.
 
 The fake storage rejects line breaks in values and `=` in value names, as the
 INI file of portable Windhawk does. Pass `--dump <file>` with a JSON object of
@@ -46,9 +47,11 @@ seed += "".join(f"    intStorage[{literal(k)}]={int(v)};\n" for k, v in ints.ite
 
 code = r'''
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 using BOOL = int;
@@ -81,10 +84,15 @@ BOOL Wh_SetIntValue(const wchar_t* name, int value) {
 }
 ''' + section("// Value names get the current user's prefix", "constexpr int kOverflowLocation") + r'''
 std::vector<std::wstring> g_canonicalOrder;
+std::mutex g_canonicalMutex;
+bool g_canonicalLoadedFromStorage = false;
+std::atomic<bool> g_liveBaselineTrusted = false;
+std::atomic<unsigned int> g_liveBaselineSize = 0;
+std::atomic<bool> g_liveBaselineActiveInSession = false;
 ''' + section("// Windhawk storage is shared by every user", "// Keep package identity evidence") + section(
     "std::wstring VolatileUidPath(", "std::wstring HexBytes("
 ) + section("std::wstring SerializeCanonicalOrder(", "std::vector<std::wstring> CollectRegistryLogicalKeys(") + r'''
-struct UIOrderSnapshot {};
+struct UIOrderSnapshot { bool valid = false; long status = 2; std::vector<std::uint64_t> entries; };
 struct LogicalSnapshotEntry { std::wstring key; };
 std::vector<std::wstring> registryKeys, trayKeys;
 UIOrderSnapshot CaptureUIOrderSnapshot() { return {}; }
@@ -95,6 +103,13 @@ std::vector<LogicalSnapshotEntry> BuildLogicalSnapshot(const UIOrderSnapshot&) {
 }
 std::vector<std::wstring> CollectRegistryLogicalKeys() { return registryKeys; }
 ''' + section("bool PersistCanonicalOrderLocked(", "unsigned int MergeLiveKeysLocked(") + r'''
+unsigned int MergeLiveKeysLocked(const std::vector<LogicalSnapshotEntry>& entries) {
+    for (const auto& entry : entries) g_canonicalOrder.push_back(entry.key);
+    return static_cast<unsigned int>(entries.size());
+}
+unsigned int MergeLoadedLiveKeysLocked(const std::vector<LogicalSnapshotEntry>&, const std::vector<std::wstring>&,
+                                       unsigned int*) { return 0; }
+''' + section("void InitializeCanonicalState(", "std::vector<std::uint64_t> WithoutIdentity(") + r'''
 bool check(bool ok, const char* name) { if (!ok) std::cerr << "FAIL: " << name << '\n'; return ok; }
 std::vector<std::wstring> order(const std::wstring& prefix) {
     std::vector<std::wstring> result;
@@ -183,8 +198,17 @@ int main() {
     if (!check(!WriteStorageString(L"long", std::wstring(kMaximumStorageValueChars + 1, L'a')) &&
                WriteStorageString(L"long", std::wstring(kMaximumStorageValueChars, L'a')),
                "values above the portable limit are not stored")) return 1;
+    storage.clear(); intStorage.clear(); trayKeys.clear();
+    g_storagePrefix = first;
+    g_canonicalOrder = {L"guid:{1}", L"guid:{2}", L"guid:{3}"};
+    const auto learned = g_canonicalOrder;
+    PersistCanonicalOrderLocked();
+    g_canonicalOrder.clear();
+    InitializeCanonicalState();
+    if (!check(g_canonicalOrder == learned && g_canonicalLoadedFromStorage && order(first) == learned,
+               "the learned order loads without UIOrderList")) return 1;
     std::cout << "PASS: legacy storage migration (" << legacyOrder.size() << " keys, " << packages
-              << " package records, " << volatileUids << " volatile UID records) and order trimming\n";
+              << " package records, " << volatileUids << " volatile UID records), order trimming and loading without UIOrderList\n";
     return 0;
 }
 '''
