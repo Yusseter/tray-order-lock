@@ -3,6 +3,13 @@
 A Windhawk mod for preserving Windows 11 notification-area icon order while
 still allowing user-controlled reordering.
 
+![Tray Order Lock moving the Discord icon back to its place](docs/images/order-restore-demo.gif)
+
+For the recording, the Discord entry in Windows' tray settings was deleted
+while Discord was closed, so Windows treated its icon as new and put it first.
+After the mod was enabled and Explorer restarted, the mod moved the icon back
+to its learned place.
+
 ## Status
 
 Tray Order Lock 0.4.2 is the current standalone release.

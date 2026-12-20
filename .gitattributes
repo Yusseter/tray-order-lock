@@ -16,3 +16,6 @@
 
 # Release notes
 docs/releases/** -text
+
+# Binary files
+*.gif binary
