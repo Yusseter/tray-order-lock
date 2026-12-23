@@ -5,7 +5,7 @@ Windows 11 bildirim alanı (tray) taşma bölümündeki ikon sırasını koruyan
 ## Project Layout
 
 - `tray-order-lock.wh.cpp`: Modun tek kaynak dosyası; Windhawk readme ve ayar blokları dosyanın başında.
-- `tests/`: Mod kaynağından fonksiyonları çıkarıp sahte registry ve taskbar durumuyla derleyen Python testleri.
+- `tests/`: Mod kaynağından çıkarılan fonksiyonları veya kaynağın tamamını sahte registry ve taskbar durumuyla derleyen Python testleri.
 - `scripts/`: Test çalıştırıcı ve aktif modu panoya kopyalayan VS Code görevi.
 - `research/`: Eski analiz ve deney modları; yalnızca geçmiş ve tekrarlanabilirlik için tutulur.
 - `docs/research.md`: Araştırma ve doğrulama geçmişi.
@@ -28,11 +28,10 @@ Testler Python 3 ile `PATH` üzerinde `g++` veya `clang++` ister. Son komut kayn
 - Bildirilen bir sıra kaymasında yalnızca adı geçen uygulamayı değil, aynı kimlik değişikliği türünü (paket sürümü, `IconGuid`, UID, ikon görseli) yaşayabilecek bütün uygulamaları ele al.
 - Windhawk arayüzünü kullanma. Modu Windhawk'ta derlemek ve derlemeden sonra Explorer'ı yeniden başlatmak kullanıcıya aittir. Bir işin gerektirdiği diğer Explorer yeniden başlatmalarını, kullanıcıya bırakmadan kendin yap.
 - `tray-order-lock.wh.cpp` dosyasını değiştirdikten sonra kökteki `.clang-format` ile biçimlendir. Bu dosya Windhawk mod reposunun Chromium tabanlı stilidir; include sırası, yorumlar ve string'ler biçimlendirmede korunur. `research/` altındaki eski modları biçimlendirme.
-- Mod kaynağında bir fonksiyonun yerini veya adını değiştirirken testlerin `section(...)` sınırlarını ve stub'larını da güncelle; testler fonksiyonları kaynak metninden keserek alır.
+- Mod kaynağında bir fonksiyonun yerini veya adını değiştirirken testlerin `section(...)` sınırlarını ve stub'larını da güncelle; testlerin çoğu fonksiyonları kaynak metninden keserek alır. Birden çok fonksiyonun birlikte çalıştığı bir davranış için kaynağın tamamını derleyen `tests/taskbar_session_test.py` dosyasını kullan.
 - Davranış değiştiren her değişiklikte `kPersistentDevelopmentLogBuild` değerini güncelle; yüklenen build'i log başlığından ayırt etmek için kullanılır.
 
 ## Git And Releases
 
 - Bu repoda `main`'e push izni var.
 - Repoda başka geliştirici yok; push edilmiş bir commit'i veya yayımlanmış bir sürümü düzeltmek için geçmişi yeniden yazıp `--force-with-lease` ile, tag'leri `-f` ile push etmek serbest.
-- Üretim sürümleri `vX.Y.Z` etiketini kullanır; `research/` araçlarının etiketleri araç adıyla başlar.

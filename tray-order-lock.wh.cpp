@@ -19,6 +19,8 @@
 Keeps the order of the icons in the Windows 11 notification area overflow,
 the icons shown under the **Show hidden icons** arrow.
 
+![Tray Order Lock moving the Discord icon back to its place](https://raw.githubusercontent.com/Yusseter/tray-order-lock/eb58180b7bfed0cf025076dc4cab7e5a35d3ade8/docs/images/order-restore-demo.gif)
+
 ## Modes
 
 - **Lock all reordering** blocks every icon move, including your own drags.
@@ -40,7 +42,8 @@ Each Windows user has their own learned order. **New icon placement** decides
 whether new icons stay where Windows puts them or move to the end.
 
 The mod moves icons through Windows' own move function and never edits the
-tray order in the registry directly.
+tray order in the registry directly. Windows saves a restored order as it does
+after a manual drag, so the order stays after the mod is disabled.
 
 ## Diagnostic logs
 
