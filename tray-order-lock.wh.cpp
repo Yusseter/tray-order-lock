@@ -1580,8 +1580,14 @@ bool FindGuidContinuityPredecessorFromRegistry(
 
         enumerationIndex++;
 
-        if (enumerationStatus != ERROR_SUCCESS) {
+        if (enumerationStatus == ERROR_MORE_DATA) {
             continue;
+        }
+
+        if (enumerationStatus != ERROR_SUCCESS) {
+            // An unread entry could be a second match.
+            ambiguous = true;
+            break;
         }
 
         if (subkeyNameLength >= ARRAYSIZE(subkeyName)) {
@@ -2449,12 +2455,13 @@ std::vector<std::wstring> CollectRegistryLogicalKeys() {
         const LONG status = RegEnumKeyExW(settingsKey, index, name, &length,
                                           nullptr, nullptr, nullptr, nullptr);
 
-        if (status == ERROR_NO_MORE_ITEMS) {
-            break;
+        if (status == ERROR_MORE_DATA) {
+            continue;
         }
 
+        // A partial list is safe: keys of current tray icons are never trimmed.
         if (status != ERROR_SUCCESS) {
-            continue;
+            break;
         }
 
         const std::wstring key = BuildLogicalKey(wcstoull(name, nullptr, 10));
@@ -4514,7 +4521,11 @@ void HandleNewIcon(void* manager,
 }
 void RecordRestoreObservationSkip(const wchar_t* reason,
                                   std::uint64_t windowsIdentity) {
-    if (windowsIdentity != 0) {
+    // The learned order cannot become active later in the session, so a retry for
+    // that reason would only repeat registry reads on every added icon.
+    if (windowsIdentity != 0 &&
+        std::wcscmp(reason, L"canonical-live-baseline-not-active-in-session") !=
+            0) {
         std::lock_guard<std::mutex> lock(g_restoreRetryMutex);
         if (std::find(g_restoreRetryIdentities.begin(),
                       g_restoreRetryIdentities.end(),

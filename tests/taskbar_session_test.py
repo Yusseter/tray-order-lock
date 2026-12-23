@@ -307,7 +307,33 @@ int main() {
                    g_canonicalOrder[7] == BuildLogicalKey(1) && g_canonicalOrder[8] == BuildLogicalKey(9),
                "unknown closed neighbors do not stop the drag from being learned")) return 1;
 
-    std::cout << "PASS: visible-area moves and closed updated icons\n";
+    // A registry enumeration error ends the search instead of repeating forever.
+    ContinuityIdentityMetadata target;
+    std::uint64_t predecessor = 0;
+    std::wstring predecessorKey;
+    ResetTray(true);
+    registry[1].guid = L"{00000000-0000-0000-0000-000000000001}";
+    registry[1].path = L"C:\\Program Files\\WindowsApps\\Vendor.App_1.0.0.0_x64__abc\\App.exe";
+    registry[2] = registry[1];
+    registry[2].guid = L"{00000000-0000-0000-0000-000000000002}";
+    registry[2].path = L"C:\\Program Files\\WindowsApps\\Vendor.App_2.0.0.0_x64__abc\\App.exe";
+    if (!check(BuildContinuityIdentityMetadata(2, &target), "the updated icon has metadata")) return 1;
+    const std::vector<std::wstring> known{BuildLogicalKey(1)};
+    if (!check(FindGuidContinuityPredecessorFromRegistry(target, BuildLogicalKey(2), known, &predecessor, &predecessorKey) &&
+                   predecessor == 1,
+               "a complete enumeration finds the earlier icon")) return 1;
+    enumerationError = ERROR_KEY_DELETED;
+    enumerationErrorIndex = 2;
+    if (!check(!FindGuidContinuityPredecessorFromRegistry(target, BuildLogicalKey(2), known, &predecessor, &predecessorKey),
+               "an incomplete enumeration does not select a match")) return 1;
+    if (!check(CollectRegistryLogicalKeys().size() == 2, "the key list ends at the error")) return 1;
+    enumerationError = ERROR_SUCCESS;
+
+    // Without an active learned order, known icons are not checked again on every added icon.
+    StartExplorer(ResetTray(false));
+    if (!check(overflow.size() == 9 && g_restoreRetryIdentities.empty(), "an inactive learned order queues no retries")) return 1;
+
+    std::cout << "PASS: visible-area moves, closed updated icons, enumeration errors and inactive learned order\n";
 }
 '''
 
