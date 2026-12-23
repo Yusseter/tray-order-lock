@@ -3121,6 +3121,21 @@ void LearnManualMove(const UIOrderSnapshot& after,
                manualContinuityGroup.identities.end();
     };
 
+    // A key that is neither learned nor live may be the new identity of a learned
+    // icon. Learning it here would lose that icon's place, so it waits for its
+    // own icon or the next start.
+    auto IsLearnedOrLive = [&](const LogicalSnapshotEntry& candidate) {
+        return std::find(canonicalForContinuity.begin(),
+                         canonicalForContinuity.end(),
+                         candidate.key) != canonicalForContinuity.end() ||
+               std::any_of(liveAfterManual.entries.begin(),
+                           liveAfterManual.entries.end(),
+                           [&](const LiveOverflowEntry& entry) {
+                               return entry.mapped &&
+                                      entry.logicalKey == candidate.key;
+                           });
+    };
+
     std::size_t movedIndex = logicalAfter.size();
 
     for (std::size_t index = 0; index < logicalAfter.size(); index++) {
@@ -3145,7 +3160,7 @@ void LearnManualMove(const UIOrderSnapshot& after,
         const LogicalSnapshotEntry& candidate = logicalAfter[index - 1];
 
         if (candidate.unique && !candidate.key.empty() &&
-            !IsManualContinuityAlias(candidate)) {
+            !IsManualContinuityAlias(candidate) && IsLearnedOrLive(candidate)) {
             precedingKey = candidate.key;
 
             break;
@@ -3157,7 +3172,7 @@ void LearnManualMove(const UIOrderSnapshot& after,
         const LogicalSnapshotEntry& candidate = logicalAfter[index];
 
         if (candidate.unique && !candidate.key.empty() &&
-            !IsManualContinuityAlias(candidate)) {
+            !IsManualContinuityAlias(candidate) && IsLearnedOrLive(candidate)) {
             followingKey = candidate.key;
 
             break;
@@ -3220,7 +3235,7 @@ void LearnManualMove(const UIOrderSnapshot& after,
             continue;
         }
 
-        if (ContainsCanonicalKeyLocked(entry.key)) {
+        if (ContainsCanonicalKeyLocked(entry.key) || !IsLearnedOrLive(entry)) {
             continue;
         }
 
@@ -5794,6 +5809,12 @@ int __cdecl TaskbarModel_MoveNotificationAreaIcon_Hook(
         orderChanged ? 1 : 0);
 
     if (!SUCCEEDED(static_cast<HRESULT>(result)) || !orderChanged) {
+        return result;
+    }
+
+    // Only the overflow order is learned. Learning a move in the visible area
+    // would drop the trusted overflow order.
+    if (location != kOverflowLocation) {
         return result;
     }
 
