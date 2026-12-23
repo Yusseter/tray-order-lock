@@ -3,6 +3,7 @@
     "editorconfig.editorconfig",
     "davidanson.vscode-markdownlint",
     "ms-vscode.cpptools",
-    "ms-python.python"
+    "ms-python.python",
+    "github.vscode-github-actions"
   ]
 }
