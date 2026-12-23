@@ -8,9 +8,9 @@ For the recording, the Discord entry in Windows' tray settings was deleted while
 
 ## Status
 
-Tray Order Lock 0.4.2 is the current standalone release.
+Tray Order Lock 0.4.3 is the current standalone release.
 
-Long-term real-world use of 0.2.0 exposed order drift in **Preserve order, allow manual changes** mode. The causes were identity changes that Windows records for the same icon: application updates, package re-registration, changed icon artwork and applications that register a new UID on every launch. Version 0.3.0 contains the fixes.
+Long-term real-world use of 0.2.0 exposed order drift in **Preserve order, allow manual changes** mode. The causes were identity changes that Windows records for the same icon: application updates, package re-registration, changed icon artwork and applications that register a new UID on every launch. Version 0.3.0 contains the fixes, and version 0.4.3 extends them to an application update while only a few of the learned icons are present.
 
 The mod is waiting for review in [pull request #8760](https://github.com/ramensoftware/windhawk-mods/pull/8760) and is not in Windhawk's official mod catalog yet. Windhawk 2.0 beta 1 and newer lists it as an unreviewed mod when **Show external mods** is turned on in the settings.
 
@@ -66,7 +66,7 @@ Windows-default placement is adopted into the canonical order without moving the
 - 64-bit Explorer
 - Windhawk
 
-Runtime validation for version 0.4.2 was performed on Windows 11 26H2, build 26300.10253.
+Runtime validation for version 0.4.3 was performed on Windows 11 26H2, build 26300.10253.
 
 The mod relies on internal Windows taskbar symbols and interfaces, which can change in later Windows builds.
 
