@@ -2254,6 +2254,7 @@ bool AnalyzeContinuityGroup(
                     ContinuityIdentityMatches(targetMetadata, candidate)) {
                     predecessorMatches++;
                     predecessorIdentity = entry.identity;
+                    analysis->metadataConfirmed = true;
                 }
             }
         }

@@ -292,6 +292,30 @@ int main() {
     StartApp(11);
     if (!check(overflow[2]->identity == 11, "the updated app takes its learned place")) return 1;
 
+    // A packaged app is updated and restarted while only a few of the learned apps are running.
+    for (const bool oldEntryRemoved : {false, true}) {
+        ResetTray(true);
+        registry[3].path = L"C:\\Program Files\\WindowsApps\\Vendor.App_1.0.0.0_x64__abc\\App.exe";
+        registry[3].tooltip.clear();
+        strings.clear();
+        StartExplorer({});
+        integers[StorageName(kLiveBaselineTrustedValueName)] = 1;
+        integers[StorageName(kLiveBaselineSizeValueName)] = 9;
+        StartExplorer({2, 3, 5, 8});
+        overflow.erase(overflow.begin() + 1);
+        registry[11] = registry[3];
+        registry[11].path = L"C:\\Program Files\\WindowsApps\\Vendor.App_2.0.0.0_x64__abc\\App.exe";
+        registry[11].image.assign(64, 11);
+        trayOrder.insert(trayOrder.begin(), 11);
+        if (oldEntryRemoved) {
+            registry.erase(3);
+            trayOrder.erase(trayOrder.begin() + TrayPosition(3));
+        }
+        StartApp(11);
+        if (!check(overflow.size() == 4 && overflow[1]->identity == 11,
+                   "an updated app takes its learned place while few learned apps are running")) return 1;
+    }
+
     // The dragged icon is learned next to known neighbors, not next to closed unknown ones.
     ResetTray(true);
     StartExplorer({1, 2, 3, 4, 5, 6, 7, 8, 9});
@@ -333,7 +357,7 @@ int main() {
     StartExplorer(ResetTray(false));
     if (!check(overflow.size() == 9 && g_restoreRetryIdentities.empty(), "an inactive learned order queues no retries")) return 1;
 
-    std::cout << "PASS: visible-area moves, closed updated icons, enumeration errors and inactive learned order\n";
+    std::cout << "PASS: visible-area moves, closed and running updated icons, enumeration errors and inactive learned order\n";
 }
 '''
 

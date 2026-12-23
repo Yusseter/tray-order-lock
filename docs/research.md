@@ -386,6 +386,7 @@ Later versions changed how the learned order is stored and loaded:
 - Version 0.4.0 stores the order separately for each Windows user.
 - Version 0.4.1 keeps the stored order within the 32,767 characters that portable Windhawk can read back.
 - Version 0.4.2 loads the learned order also when Windows has no `UIOrderList` at Explorer start.
+- Version 0.4.3 also keeps the position of a packaged app that is updated while fewer than three quarters of the learned icons are present. Until then, a new package version of an app without an `IconGuid` kept the place Windows gave it until enough icons were present.
 
 ## Current scope and limitations
 

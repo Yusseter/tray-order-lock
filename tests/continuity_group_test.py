@@ -155,10 +155,24 @@ int main() {
                "a simultaneous predecessor defers migration without altering canonical order")) return 1;
     liveFixture={true,true,1,1,{{2,targetKey,true}}};
     baselineSufficient=false;
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled &&
+               canonicalFixture==std::vector<std::wstring>{L"first",targetKey,L"last"},
+               "a predecessor confirmed by the registry migrates with fewer applications open")) return 1;
+    canonicalFixture={L"first",oldKey,L"last"};
+    const auto completeEntries=entries;
+    entries.erase(L"1");
+    entries[L"2"].tooltip=L"Example";
+    logicalFixture={{2,targetKey,true}};
+    packageStorage.clear();g_packageHistory.clear();
     if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred &&
                canonicalFixture==std::vector<std::wstring>{L"first",oldKey,L"last"},
-               "insufficient live baseline prevents package migration")) return 1;
+               "insufficient live baseline prevents migration from an unconfirmed predecessor")) return 1;
     baselineSufficient=true;
+    if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Reconciled,
+               "a sufficient live baseline allows migration from an unconfirmed predecessor")) return 1;
+    canonicalFixture={L"first",oldKey,L"last"};
+    entries=completeEntries;
+    logicalFixture=logical;
     persistSuccess=false;
     if (!check(TryReconcileCanonicalContinuityGroup(target,targetKey)==ContinuityReconcileResult::Deferred &&
                canonicalFixture==std::vector<std::wstring>{L"first",oldKey,L"last"},
