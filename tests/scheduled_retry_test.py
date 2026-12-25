@@ -104,6 +104,8 @@ void RestoreCanonicalRelationForMapping(void*,const LiveIdentityMapping&,void* m
 }
 void RestoreCanonicalRelation(void* manager,void*){RestoreCanonicalRelationForMapping(manager,{});}
 void ReconcileKnownLiveOverflowOrder(void*,unsigned long long){}
+unsigned cacheExpiries=0;
+void ExpireTrayEntryCache(){++cacheExpiries;}
 void NotificationAreaIconManager_AddVisible_Original(void*,void*){++visibleAdds;}
 std::atomic<unsigned long long> g_visibleAddCount{0},g_restoreSuppressedTaskbarMoveCount{0};
 ''' + section("void RetryDeferredLiveContinuity(", retry_end) + timer + section(
@@ -122,7 +124,9 @@ int main(){
     if(!check(restores==0&&queuedTimer!=0&&held==0,"missing metadata waits and releases acquired interfaces"))return 1;
     const auto additionsBefore=visibleAdds;
     g_restoreRetryIdentities.push_back(99);
+    const auto expiriesBefore=cacheExpiries;
     metadataReady=true;tick();
+    if(!check(cacheExpiries==expiriesBefore+1,"a retry looks for registry values written since the last event"))return 1;
     if(!check(restores==1&&moves==1&&visibleAdds==additionsBefore&&queuedTimer==0&&held==0,
               "metadata readiness repairs the icon without an unrelated visible-add event"))return 1;
     if(!check(g_restoreRetryIdentities==std::vector<std::uint64_t>{99},

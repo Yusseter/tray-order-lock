@@ -90,6 +90,7 @@ all Windows users of the PC.
 #include <cstring>
 #include <cwchar>
 #include <cwctype>
+#include <map>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -97,7 +98,7 @@ all Windows users of the PC.
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.4.4-1";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.4.4-2";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -832,60 +833,149 @@ std::wstring MakeTrayEntrySubkey(std::uint64_t identity) {
            std::to_wstring(identity);
 }
 
+struct RegistryValue {
+    DWORD type = REG_NONE;
+    std::vector<BYTE> data;
+};
+
+struct CachedTrayEntry {
+    std::uint64_t writeTime = 0;
+    // Windows writes the values of a new entry in several steps.
+    bool settled = false;
+    std::map<std::wstring, RegistryValue> values;
+};
+
+std::mutex g_trayEntryCacheMutex;
+std::map<std::wstring, CachedTrayEntry> g_trayEntryCache;
+bool g_trayEntryCacheExpired = true;
+
+// Called when a tray event starts. The next read keeps only the values of
+// entries that Windows has not written since.
+void ExpireTrayEntryCache() {
+    std::lock_guard<std::mutex> lock(g_trayEntryCacheMutex);
+    g_trayEntryCacheExpired = true;
+}
+
+void RefreshTrayEntryCacheLocked() {
+    constexpr std::uint64_t kSettleTime = 2 * 10'000'000;  // 2 seconds.
+    const auto toInteger = [](const FILETIME& time) {
+        return (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) |
+               time.dwLowDateTime;
+    };
+
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+
+    std::map<std::wstring, CachedTrayEntry> entries;
+    HKEY settingsKey = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, kNotifyIconSettingsPath, 0,
+                                KEY_READ, &settingsKey);
+
+    if (status == ERROR_SUCCESS) {
+        for (DWORD index = 0;; ++index) {
+            wchar_t name[64]{};
+            DWORD length = ARRAYSIZE(name);
+            FILETIME written{};
+            status = RegEnumKeyExW(settingsKey, index, name, &length, nullptr,
+                                   nullptr, nullptr, &written);
+            if (status == ERROR_MORE_DATA) {
+                continue;
+            }
+            if (status != ERROR_SUCCESS) {
+                break;
+            }
+            const std::wstring subkey =
+                std::wstring(kNotifyIconSettingsPath) + L"\\" + name;
+            CachedTrayEntry& entry = entries[subkey];
+            entry.writeTime = toInteger(written);
+            entry.settled = entry.writeTime + kSettleTime <= toInteger(now);
+
+            const auto previous = g_trayEntryCache.find(subkey);
+            if (previous != g_trayEntryCache.end() &&
+                previous->second.settled &&
+                previous->second.writeTime == entry.writeTime) {
+                entry.values = std::move(previous->second.values);
+            }
+        }
+        RegCloseKey(settingsKey);
+    }
+
+    // Entries missing from the list are read from the registry every time.
+    if (status != ERROR_NO_MORE_ITEMS) {
+        entries.clear();
+    }
+    g_trayEntryCache = std::move(entries);
+}
+
+RegistryValue ReadTrayEntryValue(const std::wstring& subkey,
+                                 const wchar_t* valueName) {
+    std::lock_guard<std::mutex> lock(g_trayEntryCacheMutex);
+
+    if (g_trayEntryCacheExpired) {
+        g_trayEntryCacheExpired = false;
+        RefreshTrayEntryCacheLocked();
+    }
+
+    const auto entry = g_trayEntryCache.find(subkey);
+
+    if (entry != g_trayEntryCache.end()) {
+        const auto cached = entry->second.values.find(valueName);
+        if (cached != entry->second.values.end()) {
+            return cached->second;
+        }
+    }
+
+    RegistryValue value;
+    DWORD bytes = 0;
+    LONG status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                               RRF_RT_ANY, &value.type, nullptr, &bytes);
+
+    if (status == ERROR_SUCCESS) {
+        value.data.resize(bytes);
+        status =
+            RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
+                         RRF_RT_ANY, &value.type, value.data.data(), &bytes);
+    }
+
+    if (status == ERROR_SUCCESS) {
+        value.data.resize(bytes);
+    } else {
+        value = RegistryValue{};
+    }
+
+    if (entry != g_trayEntryCache.end() &&
+        (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND)) {
+        entry->second.values[valueName] = value;
+    }
+
+    return value;
+}
+
 std::wstring QueryStringValue(const std::wstring& subkey,
                               const wchar_t* valueName) {
-    DWORD registryType = REG_NONE;
+    const RegistryValue value = ReadTrayEntryValue(subkey, valueName);
 
-    DWORD requiredBytes = 0;
-
-    LONG status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
-                               RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
-                               &registryType, nullptr, &requiredBytes);
-
-    if (status != ERROR_SUCCESS || requiredBytes == 0) {
+    if (value.type != REG_SZ && value.type != REG_EXPAND_SZ) {
         return L"";
     }
 
-    std::vector<wchar_t> buffer(requiredBytes / sizeof(wchar_t) + 1, L'\0');
+    const std::wstring text(reinterpret_cast<const wchar_t*>(value.data.data()),
+                            value.data.size() / sizeof(wchar_t));
 
-    DWORD actualBytes = requiredBytes;
-
-    status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
-                          RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, &registryType,
-                          buffer.data(), &actualBytes);
-
-    if (status != ERROR_SUCCESS) {
-        return L"";
-    }
-
-    buffer.back() = L'\0';
-
-    return std::wstring(buffer.data());
+    return text.substr(0, text.find(L'\0'));
 }
 
 bool QueryDwordValue(const std::wstring& subkey,
                      const wchar_t* valueName,
                      DWORD* value) {
-    if (!value) {
+    const RegistryValue stored = ReadTrayEntryValue(subkey, valueName);
+
+    if (!value || stored.type != REG_DWORD ||
+        stored.data.size() != sizeof(*value)) {
         return false;
     }
 
-    DWORD registryType = REG_NONE;
-
-    DWORD result = 0;
-
-    DWORD resultBytes = sizeof(result);
-
-    const LONG status =
-        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
-                     RRF_RT_REG_DWORD, &registryType, &result, &resultBytes);
-
-    if (status != ERROR_SUCCESS || registryType != REG_DWORD ||
-        resultBytes != sizeof(result)) {
-        return false;
-    }
-
-    *value = result;
+    std::memcpy(value, stored.data.data(), sizeof(*value));
 
     return true;
 }
@@ -897,37 +987,15 @@ bool QueryBinaryValue(const std::wstring& subkey,
         return false;
     }
 
-    value->clear();
+    RegistryValue stored = ReadTrayEntryValue(subkey, valueName);
 
-    DWORD registryType = REG_NONE;
-
-    DWORD requiredBytes = 0;
-
-    LONG status =
-        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
-                     RRF_RT_REG_BINARY, &registryType, nullptr, &requiredBytes);
-
-    if (status != ERROR_SUCCESS || registryType != REG_BINARY ||
-        requiredBytes == 0) {
-        return false;
+    if (stored.type != REG_BINARY) {
+        stored.data.clear();
     }
 
-    value->resize(requiredBytes);
+    *value = std::move(stored.data);
 
-    DWORD actualBytes = requiredBytes;
-
-    status = RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), valueName,
-                          RRF_RT_REG_BINARY, &registryType, value->data(),
-                          &actualBytes);
-
-    if (status != ERROR_SUCCESS || actualBytes == 0) {
-        value->clear();
-        return false;
-    }
-
-    value->resize(actualBytes);
-
-    return true;
+    return !value->empty();
 }
 
 bool QueryIconGuid(const std::wstring& subkey, std::wstring* guidText) {
@@ -935,47 +1003,21 @@ bool QueryIconGuid(const std::wstring& subkey, std::wstring* guidText) {
         return false;
     }
 
-    guidText->clear();
+    *guidText = ToLower(QueryStringValue(subkey, L"IconGuid"));
 
-    DWORD registryType = REG_NONE;
-
-    DWORD requiredBytes = 0;
-
-    LONG status =
-        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), L"IconGuid", RRF_RT_ANY,
-                     &registryType, nullptr, &requiredBytes);
-
-    if (status != ERROR_SUCCESS || requiredBytes == 0) {
-        return false;
-    }
-
-    if (registryType == REG_SZ || registryType == REG_EXPAND_SZ) {
-        *guidText = QueryStringValue(subkey, L"IconGuid");
-
-        if (guidText->empty()) {
-            return false;
-        }
-
-        *guidText = ToLower(*guidText);
-
+    if (!guidText->empty()) {
         return true;
     }
 
-    if (registryType != REG_BINARY || requiredBytes != sizeof(GUID)) {
-        return false;
-    }
-
+    std::vector<BYTE> bytes;
     GUID guid{};
 
-    DWORD actualBytes = sizeof(guid);
-
-    status =
-        RegGetValueW(HKEY_CURRENT_USER, subkey.c_str(), L"IconGuid",
-                     RRF_RT_REG_BINARY, &registryType, &guid, &actualBytes);
-
-    if (status != ERROR_SUCCESS || actualBytes != sizeof(guid)) {
+    if (!QueryBinaryValue(subkey, L"IconGuid", &bytes) ||
+        bytes.size() != sizeof(guid)) {
         return false;
     }
+
+    std::memcpy(&guid, bytes.data(), sizeof(guid));
 
     wchar_t buffer[64]{};
 
@@ -1049,7 +1091,8 @@ bool WriteStorageString(const std::wstring& name, const std::wstring& value) {
 
 // Keep package identity evidence when Windows prunes its old tray registry entry.
 std::mutex g_packageHistoryMutex;
-std::vector<std::pair<std::wstring, std::wstring>> g_packageHistory;
+// Records by key; an empty record is known to be missing from storage.
+std::map<std::wstring, std::wstring> g_packageHistory;
 
 void RememberPackageIdentity(const std::wstring& key,
                              const std::wstring& path,
@@ -1067,22 +1110,13 @@ void RememberPackageIdentity(const std::wstring& key,
         value += hex[byte & 15];
     }
     std::lock_guard<std::mutex> lock(g_packageHistoryMutex);
-    auto found =
-        std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
-                     [&](const auto& entry) { return entry.first == key; });
+    const auto found = g_packageHistory.find(key);
     if (found != g_packageHistory.end() && found->second == value) {
         return;
     }
     if (WriteStorageString(HashedStorageName(L"PackageIdentityV2", key),
                            value)) {
-        if (found != g_packageHistory.end()) {
-            found->second = std::move(value);
-        } else {
-            if (g_packageHistory.size() == 128) {
-                g_packageHistory.erase(g_packageHistory.begin());
-            }
-            g_packageHistory.emplace_back(key, std::move(value));
-        }
+        g_packageHistory[key] = std::move(value);
     }
 }
 
@@ -1096,18 +1130,17 @@ bool LoadPackageIdentity(const std::wstring& key,
     std::wstring value;
     {
         std::lock_guard<std::mutex> lock(g_packageHistoryMutex);
-        const auto found =
-            std::find_if(g_packageHistory.begin(), g_packageHistory.end(),
-                         [&](const auto& entry) { return entry.first == key; });
-        if (found != g_packageHistory.end()) {
-            value = found->second;
-        } else {
-            value =
-                ReadStorageString(HashedStorageName(L"PackageIdentityV2", key));
-            if (value.empty()) {
-                return false;
-            }
+        auto found = g_packageHistory.find(key);
+        if (found == g_packageHistory.end()) {
+            found = g_packageHistory
+                        .emplace(key, ReadStorageString(HashedStorageName(
+                                          L"PackageIdentityV2", key)))
+                        .first;
         }
+        value = found->second;
+    }
+    if (value.empty()) {
+        return false;
     }
     // The stored key guards against a hash collision in the value name.
     const std::wstring header = L"TOR_PACKAGE_V2\t" + key + L"\t";
@@ -1274,7 +1307,7 @@ bool ContinuityIdentityMatches(const ContinuityIdentityMetadata& left,
 // Some desktop apps register a new UID on every launch. Remember the last UID key
 // of each unpackaged executable so the next one can inherit its position.
 std::mutex g_volatileUidMutex;
-std::vector<std::pair<std::wstring, std::wstring>> g_volatileUidHistory;
+std::map<std::wstring, std::wstring> g_volatileUidHistory;
 
 std::wstring VolatileUidPath(const std::wstring& key) {
     const auto marker = key.find(L"|path:");
@@ -1298,13 +1331,14 @@ std::wstring HexBytes(const std::vector<BYTE>& bytes) {
 
 std::wstring LoadVolatileUidRecord(const std::wstring& path) {
     std::lock_guard<std::mutex> lock(g_volatileUidMutex);
-    const auto found =
-        std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
-                     [&](const auto& entry) { return entry.first == path; });
-    if (found != g_volatileUidHistory.end()) {
-        return found->second;
+    auto found = g_volatileUidHistory.find(path);
+    if (found == g_volatileUidHistory.end()) {
+        found = g_volatileUidHistory
+                    .emplace(path, ReadStorageString(HashedStorageName(
+                                       L"VolatileUidV2", path)))
+                    .first;
     }
-    return ReadStorageString(HashedStorageName(L"VolatileUidV2", path));
+    return found->second;
 }
 
 void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
@@ -1321,17 +1355,7 @@ void RememberVolatileUidKey(std::uint64_t identity, const std::wstring& key) {
         return;
     }
     std::lock_guard<std::mutex> lock(g_volatileUidMutex);
-    auto found =
-        std::find_if(g_volatileUidHistory.begin(), g_volatileUidHistory.end(),
-                     [&](const auto& entry) { return entry.first == path; });
-    if (found != g_volatileUidHistory.end()) {
-        found->second = std::move(value);
-        return;
-    }
-    if (g_volatileUidHistory.size() == 128) {
-        g_volatileUidHistory.erase(g_volatileUidHistory.begin());
-    }
-    g_volatileUidHistory.emplace_back(path, std::move(value));
+    g_volatileUidHistory[path] = std::move(value);
 }
 
 // Identical artwork keeps multi-icon apps (for example one icon per sensor) apart.
@@ -2634,6 +2658,16 @@ void MigrateLegacyStorageLocked() {
         }
     }
 
+    // Earlier lookups may have recorded the copied records as missing.
+    {
+        std::lock_guard<std::mutex> lock(g_packageHistoryMutex);
+        g_packageHistory.clear();
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_volatileUidMutex);
+        g_volatileUidHistory.clear();
+    }
+
     g_canonicalOrder = legacyOrder;
 
     std::vector<std::wstring> stored;
@@ -2755,6 +2789,8 @@ unsigned int MergeLoadedLiveKeysLocked(
     return added;
 }
 void InitializeCanonicalState() {
+    ExpireTrayEntryCache();
+
     const UIOrderSnapshot snapshot = CaptureUIOrderSnapshot();
 
     // The learned order is still loaded without UIOrderList; otherwise the
@@ -5158,6 +5194,7 @@ LRESULT CALLBACK DeferredLiveRetryWindowSubclass(HWND window,
         }
     }
     if (model5) {
+        ExpireTrayEntryCache();
         RetryDeferredLiveContinuity(nullptr, &pending, model5);
     }
     if (model5) {
@@ -5495,6 +5532,8 @@ void __cdecl NotificationAreaIconManager_AddVisible_Hook(
         return;
     }
 
+    ExpireTrayEntryCache();
+
     RestoreCanonicalRelation(pThis, iconImplementation);
 
     RetryDeferredLiveContinuity(pThis);
@@ -5745,6 +5784,8 @@ int __cdecl TaskbarModel_MoveNotificationAreaIcon_Hook(
         identitySource, liveMapped ? 1 : 0,
         static_cast<unsigned long long>(liveMapped ? liveMapping.windowsIdentity
                                                    : 0));
+
+    ExpireTrayEntryCache();
 
     LearnManualMove(after, movedIdentity, identitySource, location, index);
 

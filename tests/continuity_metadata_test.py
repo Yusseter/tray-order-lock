@@ -100,16 +100,17 @@ int main() {
     if (!check(ContinuityIdentityMatches(e,stored), "cached UID evidence matches an updated icon")) return 1;
     const auto guidName=HashedStorageName(L"PackageIdentityV2",storedGuid);
     const auto guidRecord=packageStorage[guidName];
-    packageStorage[guidName]=L"TOR_PACKAGE_V2\tguid:{other}\t"+entries[L"2"].path+L"\t01";
+    const auto storeRecord=[&](const std::wstring& record){packageStorage[guidName]=record;g_packageHistory.clear();};
+    storeRecord(L"TOR_PACKAGE_V2\tguid:{other}\t"+entries[L"2"].path+L"\t01");
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "a record stored for another key is rejected")) return 1;
-    packageStorage[guidName]=guidRecord;
+    storeRecord(guidRecord);
     if (!check(LoadPackageIdentity(storedGuid,&stored) && guidRecord.find(L'\n')==std::wstring::npos,
                "package records contain no line breaks")) return 1;
-    packageStorage[guidName]=L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0g";
+    storeRecord(L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0g");
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "invalid hex metadata is rejected")) return 1;
-    packageStorage[guidName]=L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0";
+    storeRecord(L"TOR_PACKAGE_V2\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t0");
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "truncated metadata is rejected")) return 1;
-    packageStorage[guidName]=L"unknown-version\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t01";
+    storeRecord(L"unknown-version\t"+storedGuid+L"\t"+entries[L"2"].path+L"\t01");
     if (!check(!LoadPackageIdentity(storedGuid,&stored), "unsupported metadata format is rejected")) return 1;
     packageStorage[HashedStorageName(L"PackageIdentityV2",uidKey)]=L"TOR_PACKAGE_V2\t"+uidKey+L"\t"+entries[L"3"].path+L"\t010203";
     if (!check(!LoadPackageIdentity(uidKey,&stored), "a UID record with the wrong executable is rejected")) return 1;

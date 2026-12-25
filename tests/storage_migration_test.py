@@ -89,6 +89,9 @@ bool g_canonicalLoadedFromStorage = false;
 std::atomic<bool> g_liveBaselineTrusted = false;
 std::atomic<unsigned int> g_liveBaselineSize = 0;
 std::atomic<bool> g_liveBaselineActiveInSession = false;
+std::mutex g_packageHistoryMutex, g_volatileUidMutex;
+std::map<std::wstring, std::wstring> g_packageHistory, g_volatileUidHistory;
+void ExpireTrayEntryCache() {}
 ''' + section("// Windhawk storage is shared by every user", "// Keep package identity evidence") + section(
     "std::wstring VolatileUidPath(", "std::wstring HexBytes("
 ) + section("std::wstring SerializeCanonicalOrder(", "std::vector<std::wstring> CollectRegistryLogicalKeys(") + r'''

@@ -80,6 +80,9 @@ std::map<std::wstring, int> integers;
 LONG enumerationError = ERROR_SUCCESS;
 DWORD enumerationErrorIndex = 0;
 unsigned int failedEnumerations = 0;
+std::uint64_t entryWriteTime = 0;
+unsigned int entryReads = 0;
+unsigned int recordReads = 0;
 
 LONG FakeRegGetValue(HKEY, LPCWSTR key, LPCWSTR value, DWORD, DWORD* type, void* data, DWORD* size) {
     const auto put = [&](DWORD valueType, const void* bytes, std::size_t length) -> LONG {
@@ -97,6 +100,7 @@ LONG FakeRegGetValue(HKEY, LPCWSTR key, LPCWSTR value, DWORD, DWORD* type, void*
     };
     const std::wstring name = value;
     if (name == L"UIOrderList") return put(REG_BINARY, trayOrder.data(), trayOrder.size() * sizeof(trayOrder[0]));
+    ++entryReads;
     const std::wstring path = key;
     const auto found = registry.find(std::wcstoull(path.substr(path.rfind(L'\\') + 1).c_str(), nullptr, 10));
     if (found == registry.end()) return ERROR_FILE_NOT_FOUND;
@@ -110,7 +114,14 @@ LONG FakeRegGetValue(HKEY, LPCWSTR key, LPCWSTR value, DWORD, DWORD* type, void*
 }
 LONG FakeRegOpenKey(HKEY, LPCWSTR, DWORD, REGSAM, HKEY* key) { *key = reinterpret_cast<HKEY>(1); return ERROR_SUCCESS; }
 LONG FakeRegCloseKey(HKEY) { return ERROR_SUCCESS; }
-LONG FakeRegEnumKey(HKEY, DWORD index, LPWSTR name, DWORD* length, DWORD*, LPWSTR, DWORD*, FILETIME*) {
+// A changed entry gets another write time, long before the current time unless entryWriteTime is set.
+std::uint64_t WriteTime(const Entry& entry) {
+    const std::hash<std::wstring> hash;
+    return entryWriteTime ? entryWriteTime
+                          : hash(entry.guid + L"|" + entry.path + L"|" + entry.tooltip + L"|" + std::to_wstring(entry.uid) +
+                                 L"|" + std::wstring(entry.image.begin(), entry.image.end())) >> 16;
+}
+LONG FakeRegEnumKey(HKEY, DWORD index, LPWSTR name, DWORD* length, DWORD*, LPWSTR, DWORD*, FILETIME* written) {
     if (enumerationError != ERROR_SUCCESS && index >= enumerationErrorIndex) {
         if (++failedEnumerations > 1000) {
             std::cerr << "FAIL: a failing registry enumeration never ends\n";
@@ -119,7 +130,12 @@ LONG FakeRegEnumKey(HKEY, DWORD index, LPWSTR name, DWORD* length, DWORD*, LPWST
         return enumerationError;
     }
     if (index >= registry.size()) return ERROR_NO_MORE_ITEMS;
-    const std::wstring text = std::to_wstring(std::next(registry.begin(), index)->first);
+    const auto& [identity, entry] = *std::next(registry.begin(), index);
+    const std::wstring text = std::to_wstring(identity);
+    if (written) {
+        const std::uint64_t time = WriteTime(entry);
+        *written = {static_cast<DWORD>(time), static_cast<DWORD>(time >> 32)};
+    }
     std::wcscpy(name, text.c_str());
     *length = static_cast<DWORD>(text.size());
     return ERROR_SUCCESS;
@@ -128,6 +144,7 @@ LONG FakeRegEnumKey(HKEY, DWORD index, LPWSTR name, DWORD* length, DWORD*, LPWST
 int Wh_GetIntSetting(const wchar_t*) { return 0; }
 size_t Wh_GetModStoragePath(wchar_t*, size_t) { return 0; }
 size_t Wh_GetStringValue(const wchar_t* name, wchar_t* buffer, size_t capacity) {
+    ++recordReads;
     const auto found = strings.find(name);
     if (found == strings.end() || found->second.size() >= capacity) return 0;
     std::wcscpy(buffer, found->second.c_str());
@@ -367,6 +384,7 @@ int main() {
     registry[2] = registry[1];
     registry[2].guid = L"{00000000-0000-0000-0000-000000000002}";
     registry[2].path = L"C:\\Program Files\\WindowsApps\\Vendor.App_2.0.0.0_x64__abc\\App.exe";
+    ExpireTrayEntryCache();
     if (!check(BuildContinuityIdentityMetadata(2, &target), "the updated icon has metadata")) return 1;
     const std::vector<std::wstring> known{BuildLogicalKey(1)};
     if (!check(FindGuidContinuityPredecessorFromRegistry(target, BuildLogicalKey(2), known, &predecessor, &predecessorKey) &&
@@ -379,11 +397,66 @@ int main() {
     if (!check(CollectRegistryLogicalKeys().size() == 2, "the key list ends at the error")) return 1;
     enumerationError = ERROR_SUCCESS;
 
+    // An added icon reuses the registry values and stored records that earlier icons already read.
+    running = ResetTray(true);
+    const auto addPackagedIcon = [&](std::uint64_t identity, std::uint64_t app, int version) {
+        Entry entry;
+        entry.guid = L"{00000000-0000-0000-0000-000000000" + std::to_wstring(identity) + L"}";
+        entry.path = L"C:\\Program Files\\WindowsApps\\Vendor.App" + std::to_wstring(app) + L"_" +
+                     std::to_wstring(version) + L".0.0.0_x64__abc\\App.exe";
+        entry.image.assign(64, static_cast<BYTE>(app));
+        registry[identity] = entry;
+        trayOrder.push_back(identity);
+    };
+    for (std::uint64_t identity = 100; identity < 350; ++identity) addPackagedIcon(identity, identity, 1);
+    strings.clear();
+    StartExplorer({});
+    integers[StorageName(kLiveBaselineTrustedValueName)] = 1;
+    integers[StorageName(kLiveBaselineSizeValueName)] = 9;
+    for (std::uint64_t identity = 100; identity < 250; ++identity) {
+        registry.erase(identity);
+        trayOrder.erase(trayOrder.begin() + TrayPosition(identity));
+    }
+    addPackagedIcon(400, 300, 2);
+    addPackagedIcon(401, 301, 2);
+    StartExplorer(running);
+    StartApp(400);
+    entryReads = recordReads = 0;
+    StartApp(401);
+    if (!check(overflow.back()->identity == 401 && ContainsCanonicalKeyLocked(BuildLogicalKey(401)) &&
+                   !ContainsCanonicalKeyLocked(BuildLogicalKey(301)),
+               "the second updated icon takes over the learned place")) return 1;
+    if (!check(entryReads <= 10 && recordReads <= 10, "an added icon does not read everything again")) {
+        std::cerr << entryReads << " registry reads, " << recordReads << " storage reads\n";
+        return 1;
+    }
+
+    // Values that Windows writes late are seen by the next event, even within one clock tick.
+    ContinuityIdentityMetadata late;
+    addPackagedIcon(402, 302, 2);
+    for (const auto& [recent, drag] : {std::pair{false, false}, {true, false}, {false, true}}) {
+        FILETIME now{};
+        GetSystemTimeAsFileTime(&now);
+        entryWriteTime = recent ? (static_cast<std::uint64_t>(now.dwHighDateTime) << 32) | now.dwLowDateTime : 0;
+        registry[402].image.clear();
+        ExpireTrayEntryCache();
+        if (!check(!BuildContinuityIdentityMetadata(402, &late), "an icon without artwork is incomplete")) return 1;
+        registry[402].image.assign(64, 1);
+        if (drag) {
+            TaskbarModel_MoveNotificationAreaIcon_Hook(&model, static_cast<IUnknown*>(overflow[4]), kOverflowLocation, 6);
+        } else {
+            overflow.erase(overflow.begin());
+            StartApp(1);
+        }
+        if (!check(BuildContinuityIdentityMetadata(402, &late), "artwork that arrives later completes the icon")) return 1;
+    }
+    entryWriteTime = 0;
+
     // Without an active learned order, known icons are not checked again on every added icon.
     StartExplorer(ResetTray(false));
     if (!check(overflow.size() == 9 && g_restoreRetryIdentities.empty(), "an inactive learned order queues no retries")) return 1;
 
-    std::cout << "PASS: icon recognition, visible-area moves, closed and running updated icons, enumeration errors and inactive learned order\n";
+    std::cout << "PASS: icon recognition, visible-area moves, closed and running updated icons, enumeration errors, cached reads and inactive learned order\n";
 }
 '''
 
