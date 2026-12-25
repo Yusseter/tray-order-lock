@@ -97,7 +97,7 @@ all Windows users of the PC.
 
 namespace {
 
-constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.4.3";
+constexpr wchar_t kPersistentDevelopmentLogBuild[] = L"0.4.4-1";
 
 std::mutex g_persistentDevelopmentLogMutex;
 HANDLE g_persistentDevelopmentLogFile = INVALID_HANDLE_VALUE;
@@ -437,9 +437,6 @@ using NotificationAreaIcon2_Constructor_t =
                     void* identityRvalueReference,
                     void* settingsPairReference);
 
-using NotificationAreaIcon_QueryInterface_t = int(
-    __cdecl*)(void* iconImplementation, const GUID& interfaceId, void** result);
-
 using NotificationAreaIconManager_AddVisible_t =
     void(__cdecl*)(void* pThis, void* iconImplementation);
 
@@ -472,9 +469,7 @@ bool g_taskbarSymbolsRequested = false;
 NotificationAreaIcon2_Constructor_t NotificationAreaIcon2_Constructor_Original =
     nullptr;
 
-NotificationAreaIcon_QueryInterface_t NotificationAreaIcon_QueryInterface =
-    nullptr;
-bool g_queryInterfaceUsesDefaultAbi = false;
+void* g_notificationAreaIconVtable = nullptr;
 
 NotificationAreaIconManager_AddVisible_t
     NotificationAreaIconManager_AddVisible_Original = nullptr;
@@ -487,8 +482,6 @@ TaskbarModel_GetOverflowIcons_t TaskbarModel_GetOverflowIcons_Original =
 
 TaskbarModel_MoveNotificationAreaIcon_t
     TaskbarModel_MoveNotificationAreaIcon_Original = nullptr;
-
-GUID* g_notificationAreaIconInterfaceId = nullptr;
 
 GUID* g_notificationAreaIconVectorId = nullptr;
 
@@ -5540,138 +5533,29 @@ void* __cdecl NotificationAreaIcon2_Constructor_Hook(
     void* result = NotificationAreaIcon2_Constructor_Original(
         pThis, identityRvalueReference, settingsPairReference);
 
-    void* queriedAbi = nullptr;
+    // The INotificationAreaIcon interface follows the object's own vtable pointer
+    // and reference count.
+    void* const abi = static_cast<BYTE*>(pThis) + 2 * sizeof(void*);
 
-    HRESULT queryResult = E_FAIL;
-
-    if (NotificationAreaIcon_QueryInterface &&
-        g_notificationAreaIconInterfaceId) {
-        bool safeToCall = true;
-        void* queryObject = pThis;
-
-        if (g_queryInterfaceUsesDefaultAbi) {
-            safeToCall = false;
-
-            const auto isReadablePointer = [](const void* address) -> bool {
-                if (!address) {
-                    return false;
-                }
-
-                MEMORY_BASIC_INFORMATION info{};
-
-                if (VirtualQuery(address, &info, sizeof(info)) !=
-                        sizeof(info) ||
-                    info.State != MEM_COMMIT ||
-                    (info.Protect & (PAGE_GUARD | PAGE_NOACCESS))) {
-                    return false;
-                }
-
-                const DWORD protection = info.Protect & 0xFF;
-
-                if (protection != PAGE_READONLY &&
-                    protection != PAGE_READWRITE &&
-                    protection != PAGE_WRITECOPY &&
-                    protection != PAGE_EXECUTE_READ &&
-                    protection != PAGE_EXECUTE_READWRITE &&
-                    protection != PAGE_EXECUTE_WRITECOPY) {
-                    return false;
-                }
-
-                const auto position = reinterpret_cast<std::uintptr_t>(address);
-
-                const auto regionStart =
-                    reinterpret_cast<std::uintptr_t>(info.BaseAddress);
-
-                const auto regionEnd = regionStart + info.RegionSize;
-
-                return position >= regionStart && position <= regionEnd &&
-                       regionEnd - position >= sizeof(void*);
-            };
-
-            unsigned int matches = 0;
-            std::size_t matchedOffset = 0;
-
-            const auto objectAddress = reinterpret_cast<std::uintptr_t>(pThis);
-
-            for (std::size_t slot = 0; slot < 16; ++slot) {
-                const std::size_t offset = slot * sizeof(void*);
-                const auto address = objectAddress + offset;
-
-                if (!isReadablePointer(
-                        reinterpret_cast<const void*>(address))) {
-                    continue;
-                }
-
-                void* const* candidateVtable = nullptr;
-
-                std::memcpy(&candidateVtable,
-                            reinterpret_cast<const void*>(address),
-                            sizeof(candidateVtable));
-
-                if (!candidateVtable ||
-                    reinterpret_cast<std::uintptr_t>(candidateVtable) %
-                            alignof(void*) !=
-                        0 ||
-                    !isReadablePointer(candidateVtable)) {
-                    continue;
-                }
-
-                void* firstMethod = nullptr;
-
-                std::memcpy(&firstMethod, candidateVtable, sizeof(firstMethod));
-
-                TOR_LOG(
-                    L"TRAY_ORDER_LOCK_QI_ABI_SLOT "
-                    L"slot=%llu offset=%llu firstMethod=%p",
-                    static_cast<unsigned long long>(slot),
-                    static_cast<unsigned long long>(offset), firstMethod);
-
-                if (firstMethod == reinterpret_cast<void*>(
-                                       NotificationAreaIcon_QueryInterface)) {
-                    matches++;
-                    matchedOffset = offset;
-                }
-            }
-
-            if (matches == 1 && matchedOffset == 2 * sizeof(void*)) {
-                queryObject =
-                    reinterpret_cast<void*>(objectAddress + matchedOffset);
-
-                safeToCall = true;
-            }
-
-            TOR_LOG(
-                L"TRAY_ORDER_LOCK_QI_ABI_SCAN "
-                L"implementation=%p matches=%u matchedOffset=%llu "
-                L"resolvedQuery=%p callAllowed=%d",
-                pThis, matches, static_cast<unsigned long long>(matchedOffset),
-                NotificationAreaIcon_QueryInterface, safeToCall ? 1 : 0);
-        }
-        if (safeToCall) {
-            queryResult =
-                static_cast<HRESULT>(NotificationAreaIcon_QueryInterface(
-                    queryObject, *g_notificationAreaIconInterfaceId,
-                    &queriedAbi));
-        }
-    }
+    const bool recognized =
+        g_notificationAreaIconVtable &&
+        *static_cast<void**>(abi) == g_notificationAreaIconVtable;
 
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_CONSTRUCTED "
         L"call=%llu "
         L"implementation=%p "
-        L"abi=%p "
         L"windowsIdentity=%llu "
-        L"queryResult=0x%08X",
-        callNumber, pThis, queriedAbi,
-        static_cast<unsigned long long>(windowsIdentity),
-        static_cast<unsigned int>(queryResult));
+        L"recognized=%d",
+        callNumber, pThis, static_cast<unsigned long long>(windowsIdentity),
+        recognized ? 1 : 0);
 
-    if (SUCCEEDED(queryResult) && queriedAbi && windowsIdentity != 0) {
+    if (recognized && windowsIdentity != 0) {
         LiveIdentityMapping mapping;
 
         mapping.implementation = pThis;
 
-        mapping.abi = queriedAbi;
+        mapping.abi = abi;
 
         mapping.windowsIdentity = windowsIdentity;
 
@@ -5686,12 +5570,8 @@ void* __cdecl NotificationAreaIcon2_Constructor_Hook(
             L"implementation=%p "
             L"abi=%p "
             L"windowsIdentity=%llu",
-            mapped, pThis, queriedAbi,
+            mapped, pThis, abi,
             static_cast<unsigned long long>(windowsIdentity));
-    }
-
-    if (queriedAbi) {
-        reinterpret_cast<IUnknown*>(queriedAbi)->Release();
     }
 
     return result;
@@ -5902,15 +5782,10 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
 
     g_taskbarSymbolsRequested = true;
 
-    NotificationAreaIcon_QueryInterface = nullptr;
-    g_queryInterfaceUsesDefaultAbi = false;
+    g_notificationAreaIconVtable = nullptr;
     NotificationAreaIconManager_MoveIcon = nullptr;
-    g_notificationAreaIconInterfaceId = nullptr;
     g_notificationAreaIconVectorId = nullptr;
     g_taskbarModel5InterfaceId = nullptr;
-
-    NotificationAreaIcon_QueryInterface_t rootQueryInterface = nullptr;
-    NotificationAreaIcon_QueryInterface_t defaultAbiQueryInterface = nullptr;
 
     // clang-format off
     WindhawkUtils::SYMBOL_HOOK taskbarDllHooks[] = {
@@ -5920,20 +5795,10 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
             NotificationAreaIcon2_Constructor_Hook,
         },
         {
-            {LR"(private: int __cdecl winrt::impl::root_implements<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon3,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon4,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon5,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon6,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon7>::query_interface(struct winrt::guid const &,void * *))"},
-            &rootQueryInterface,
+            {LR"(const winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon>::`vftable')"},
+            &g_notificationAreaIconVtable,
             nullptr,
             true,
-        },
-        {
-            {LR"(public: virtual int __cdecl winrt::impl::produce_base<struct winrt::WindowsUdk::UI::Shell::implementation::NotificationAreaIcon2,struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon,void>::QueryInterface(struct winrt::guid const &,void * *))"},
-            &defaultAbiQueryInterface,
-            nullptr,
-            true,
-        },
-        {
-            {LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::WindowsUdk::UI::Shell::INotificationAreaIcon>)"},
-            &g_notificationAreaIconInterfaceId,
         },
         {
             {LR"(struct guid::guid const winrt::impl::guid_v<struct winrt::Windows::Foundation::Collections::IVector<struct winrt::WindowsUdk::UI::Shell::NotificationAreaIcon> >)"},
@@ -5974,34 +5839,18 @@ bool HookTaskbarSymbols(HMODULE taskbarModule) {
         return false;
     }
 
-    // Older taskbar builds expose the root implementation's QueryInterface;
-    // newer builds only expose the default interface's.
-    if (rootQueryInterface) {
-        NotificationAreaIcon_QueryInterface = rootQueryInterface;
-    } else if (defaultAbiQueryInterface) {
-        NotificationAreaIcon_QueryInterface = defaultAbiQueryInterface;
-        g_queryInterfaceUsesDefaultAbi = true;
-    }
-
     TOR_LOG(
         L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS "
-        L"queryInterface=%p "
-        L"queryInterfaceSource=%s "
-        L"interfaceId=%p "
+        L"iconVtable=%p "
         L"vectorInterfaceId=%p "
         L"scheduledRetryInterfaceId=%p "
         L"managerMove=%p",
-        NotificationAreaIcon_QueryInterface,
-        g_queryInterfaceUsesDefaultAbi
-            ? L"default-interface-abi"
-            : (NotificationAreaIcon_QueryInterface ? L"root-implements"
-                                                   : L"unavailable"),
-        g_notificationAreaIconInterfaceId, g_notificationAreaIconVectorId,
+        g_notificationAreaIconVtable, g_notificationAreaIconVectorId,
         g_taskbarModel5InterfaceId, NotificationAreaIconManager_MoveIcon);
 
-    // Without QueryInterface no icon is mapped, so restores stay inactive while
-    // the move hooks keep working.
-    if (!NotificationAreaIcon_QueryInterface) {
+    // Without the vtable no icon is mapped, so restores stay inactive while the
+    // move hooks keep working.
+    if (!g_notificationAreaIconVtable) {
         TOR_LOG(L"TRAY_ORDER_LOCK_LIVE_IDENTITY_SYMBOLS_UNAVAILABLE");
     }
 

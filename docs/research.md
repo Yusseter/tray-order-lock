@@ -298,7 +298,7 @@ Research with `NotificationAreaIcon2` established a direct runtime bridge betwee
 
 The constructor receives a settings pair whose first 64-bit value is the Windows notification-area identity.
 
-The implementation is converted to the same `INotificationAreaIcon` ABI used by the taskbar move path through `QueryInterface`. Version 0.2.0 therefore does not depend on a fixed implementation-object offset. Since version 0.3.0, on builds whose symbols use the default ABI, `NotificationAreaIcon2_Constructor_Hook` finds the interface by checking the vtable at offset 16 of the implementation object; an icon that does not match there is not mapped.
+The taskbar move path uses the `INotificationAreaIcon` interface pointer of the implementation, which is at offset 16 of the object. `NotificationAreaIcon2_Constructor_Hook` accepts it only when the pointer stored there is the `` winrt::impl::produce<NotificationAreaIcon2, INotificationAreaIcon>::`vftable' `` symbol; an icon that does not match is not mapped. Versions 0.2.0 to 0.4.3 asked the object for the interface through `QueryInterface` instead. That always returned offset 16 in the recorded logs, and the `vftable` symbol exists in all 11 `taskbar.dll` symbol files downloaded between May and December 2026.
 
 Manual move learning prefers this live ABI-to-Windows-identity mapping. A read-only `UIOrderList` before/after comparison remains only as a conservative fallback.
 

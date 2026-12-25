@@ -223,6 +223,23 @@ void StartExplorer(const std::vector<std::uint64_t>& running) {
     InitializeCanonicalState();
     for (const std::uint64_t identity : running) StartApp(identity);
 }
+// Windows fills the interface slots of a new icon object in its constructor.
+int iconVtable = 0;
+int otherVtable = 0;
+void* iconInterfaceVtable = &iconVtable;
+void* ConstructIcon(void* object, void*, void*) {
+    void** slots = static_cast<void**>(object);
+    slots[0] = &otherVtable;
+    slots[2] = iconInterfaceVtable;
+    return object;
+}
+bool IsMapped(void** object, std::uint64_t identity) {
+    g_liveMappings.clear();
+    LiveIdentityMapping mapping;
+    return NotificationAreaIcon2_Constructor_Hook(object, nullptr, &identity) == object &&
+           LookupLiveMapping(object + 2, &mapping) && mapping.implementation == object &&
+           mapping.windowsIdentity == identity;
+}
 int StoredTrust() { return integers[StorageName(kLiveBaselineTrustedValueName)]; }
 
 // Icons 1-10 of ten apps; the first nine run in the overflow area.
@@ -258,6 +275,15 @@ int main() {
     NotificationAreaIconManager_AddVisible_Original = AddVisible;
     NotificationAreaIconManager_MoveIcon = ManagerMove;
     TaskbarModel_MoveNotificationAreaIcon_Original = ModelMove;
+
+    // A new icon is recognized only by its INotificationAreaIcon vtable.
+    void* object[4]{};
+    NotificationAreaIcon2_Constructor_Original = ConstructIcon;
+    if (!check(!IsMapped(object, 7) && g_liveMappings.empty(), "no icon is mapped without the vtable symbol")) return 1;
+    g_notificationAreaIconVtable = &iconVtable;
+    if (!check(IsMapped(object, 7), "an icon with the known vtable is mapped to its Windows identity")) return 1;
+    iconInterfaceVtable = &otherVtable;
+    if (!check(!IsMapped(object, 7) && g_liveMappings.empty(), "an icon with another object layout is not mapped")) return 1;
 
     // A drag in the visible area does not touch the learned overflow order.
     StartExplorer(ResetTray(true));
@@ -357,7 +383,7 @@ int main() {
     StartExplorer(ResetTray(false));
     if (!check(overflow.size() == 9 && g_restoreRetryIdentities.empty(), "an inactive learned order queues no retries")) return 1;
 
-    std::cout << "PASS: visible-area moves, closed and running updated icons, enumeration errors and inactive learned order\n";
+    std::cout << "PASS: icon recognition, visible-area moves, closed and running updated icons, enumeration errors and inactive learned order\n";
 }
 '''
 
