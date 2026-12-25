@@ -8,11 +8,11 @@ For the recording, the Discord entry in Windows' tray settings was deleted while
 
 ## Status
 
-Tray Order Lock 0.4.3 is the current standalone release.
+Tray Order Lock 0.4.3 is the current release.
 
 Long-term real-world use of 0.2.0 exposed order drift in **Preserve order, allow manual changes** mode. The causes were identity changes that Windows records for the same icon: application updates, package re-registration, changed icon artwork and applications that register a new UID on every launch. Version 0.3.0 contains the fixes, and version 0.4.3 extends them to an application update while only a few of the learned icons are present.
 
-The mod is waiting for review in [pull request #8760](https://github.com/ramensoftware/windhawk-mods/pull/8760) and is not in Windhawk's official mod catalog yet. Windhawk 2.0 beta 1 and newer lists it as an unreviewed mod when **Show external mods** is turned on in the settings.
+The mod is in [Windhawk's official mod catalog](https://windhawk.net/mods/tray-order-lock).
 
 ## Features
 
@@ -72,7 +72,13 @@ The mod relies on internal Windows taskbar symbols and interfaces, which can cha
 
 ## Installation
 
-Until the mod is in the official Windhawk catalog, install it from the external mods list in Windhawk 2.0 beta 1 or newer, or as a local mod:
+Install the mod from Windhawk's catalog:
+
+1. Open Windhawk and search for **Tray Order Lock**.
+2. Install the mod.
+3. Choose the desired ordering behavior in Settings.
+
+To install a release from this repository as a local mod instead:
 
 1. Open the repository's latest GitHub Release.
 2. Download `tray-order-lock.wh.cpp`.
@@ -84,7 +90,7 @@ Until the mod is in the official Windhawk catalog, install it from the external 
 8. Choose the desired ordering behavior in Settings.
 
 > [!NOTE]
-> Windhawk keeps the data of a local mod and a catalog mod separately. When the mod is installed from the official catalog, it starts with a new learned order.
+> Windhawk keeps the data of a local mod and a catalog mod separately. When you switch from the local mod to the catalog mod, it starts with a new learned order. Do not keep both enabled.
 
 ## Settings
 
